@@ -1593,15 +1593,15 @@ function cardCompra(c, vend, lim) {
       ${baixa ? `<span class="badge b-atrasado">${baixa} com margem baixa</span>` : resta ? `<span class="badge b-aberto">${resta} em estoque</span>` : `<span class="badge b-pago">Vendido</span>`}
     </div>
     <div class="ctot"><div>Produtos<b class="num">${brl(totCompra(c) - (+c.frete + +c.taxas + +c.outros))}</b></div><div>${+c.taxas || +c.outros ? 'Frete e taxas' : 'Frete'}${c.frete_pct != null ? ` (${String(+c.frete_pct).replace(".", ",")}%)` : ''}<b class="num">${brl(+c.frete + +c.taxas + +c.outros)}</b></div><div>Custo total<b class="num" style="color:var(--gold-hi)">${brl(totCompra(c))}</b></div></div>
-    <div class="m" style="padding:8px 18px 10px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)">${un} unidade${un === 1 ? '' : 's'} · ${resta} em estoque${+c.taxas ? ` · taxas ${brl(c.taxas)}` : ''}${+c.outros ? ` · outros ${brl(c.outros)}` : ''}</div>
+    <div class="m" style="padding:8px 18px 10px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1;min-width:140px">${un} unidade${un === 1 ? '' : 's'} · ${resta} em estoque${+c.taxas ? ` · taxas ${brl(c.taxas)}` : ''}${+c.outros ? ` · outros ${brl(c.outros)}` : ''}</span>
+      <button class="btn sm line" data-togcompra="${c.id}">${ab ? 'Ocultar produtos' : 'Ver produtos'}</button><button class="btn sm gold" data-editcompra="${c.id}"><svg class="i"><use href="#i-edit"/></svg>Editar compra</button></div>
     ${ab ? `<div class="cbody" style="padding-top:12px">
       ${ls.map(l => { const p = D.produtos.find(x => x.id === l.produto_id) || {}; const v = vend.get(l.id) || 0; const mg = margemDe(precoProd(p), +l.custo_unit);
         return `<div class="linha"><div class="gr"><div class="n">${esc(nomeProd(p) || 'Produto')} · ${l.quantidade} un.</div>
           <div class="m">${l.custo_usd ? `US$ ${(+l.custo_usd).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ` : ''}${+l.custo_unit ? `custo real <b style="color:var(--txt)">${brl(l.custo_unit)}</b>/un.` : '<span style="color:var(--warn)">custo a definir</span>'}${mg !== null ? ` · margem <b style="color:${lim && mg < lim ? 'var(--bad)' : 'var(--ok)'}">${Math.round(mg)}%</b> no preço ${brl(precoProd(p))}` : ''}</div></div>
           <span class="badge ${l.quantidade - v > 0 ? 'b-aberto' : 'b-pago'}">${v} vendida${v === 1 ? '' : 's'} · ${l.quantidade - v} resta${l.quantidade - v === 1 ? '' : 'm'}</span></div>`; }).join('')}
       ${c.obs ? `<div class="hint" style="margin-top:8px">${esc(c.obs)}</div>` : ''}
-      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-editcompra="${c.id}"><svg class="i"><use href="#i-edit"/></svg>Editar compra</button>
-      ${ls.every(l => !vend.get(l.id)) ? `<button class="btn sm line" data-delcompra="${c.id}" style="color:var(--bad)">Excluir compra</button></div>` : '</div><div class="hint" style="margin-top:8px">Compra com vendas não pode ser excluída, mas pode ser editada.</div>'}
+      ${ls.every(l => !vend.get(l.id)) ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm line" data-delcompra="${c.id}" style="color:var(--bad)">Excluir compra</button></div>` : '<div class="hint" style="margin-top:8px">Compra com vendas não pode ser excluída, mas pode ser editada.</div>'}
     </div>` : ''}
   </div>`;
 }
