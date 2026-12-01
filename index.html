@@ -504,7 +504,7 @@ const marcaBase = (m) => (m || 'Outras').replace(/\s+Pride$/i, '');
 function cardProd(p) {
   const enc = esgotado(p);
   return `<button class="prod${enc ? ' enc' : ''}${enc && precoVisivel(p) ? ' encp' : ''}" data-id="${p.id}">
-      <div class="pimg">${enc ? '<span class="tagenc">Sob encomenda</span>' : temPromo(p) ? '<span class="tagdesc"><b>-12%</b><i>OFF</i></span>' : ''}<img loading="lazy" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
+      <div class="pimg">${enc ? '<span class="tagenc">Sob encomenda</span>' : ''}<img loading="lazy" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
       <div class="pinfo"><div class="pb">${esc(p.marca || '')}</div><div class="pn">${esc(p.nome)}</div>
         ${enc ? '' : p.familia ? `<div class="pf" style="--c:${corFam(p.familia)}">${esc(p.familia)}</div>` : (p.tipo ? `<div class="pf">${esc(p.tipo)}</div>` : '')}
         <div class="pp">${!precoVisivel(p) ? 'Esgotado · encomende o seu' : precoHtml(p)}</div>${enc && precoVisivel(p) ? '<div class="ppix">Sob encomenda</div>' : ''}${!enc && pixDesc() && precoFinal(p) ? `<div class="ppix">${brl(noPix(precoFinal(p)))} no Pix</div>` : ''}</div>
