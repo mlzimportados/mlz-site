@@ -459,7 +459,7 @@ function estoqueSplit() {
       const u = Math.min(resta, x.livre); if (!u) break;
       resta -= u; usouInv += u; inv.unid += u; inv.venda += u * precoProd(p); inv.custo += u * x.custo;
       const o = porInv.get(x.inv.id) || { nome: x.inv.nome, unid: 0 }; o.unid += u; porInv.set(x.inv.id, o);
-      const pp = porProd.get(p.id) || { mlz: 0, inv: 0, nomes: [] }; pp.inv += u; pp.nomes.push(`${x.inv.nome}: ${u}`); porProd.set(p.id, pp);
+      const pp = porProd.get(p.id) || { mlz: 0, inv: 0, nomes: [], custoInv: 0 }; pp.inv += u; pp.custoInv = (pp.custoInv || 0) + u * x.custo; pp.nomes.push(`${x.inv.nome}: ${u}`); porProd.set(p.id, pp);
     }
     if (usouInv) inv.prods++;
     if (resta > 0) { const pp = porProd.get(p.id) || { mlz: 0, inv: 0, nomes: [] }; pp.mlz = resta; porProd.set(p.id, pp); mlz.prods++; mlz.unid += resta; mlz.venda += resta * precoProd(p); mlz.custo += resta * (+p.custo || 0); }
@@ -1106,6 +1106,15 @@ function vEstoque() {
     (UI.fEst === 'todos' || (UI.fEst === 'disp' && (dn === 'mlz' ? pp(p).mlz : dn === 'inv' ? pp(p).inv : p.estoque) > 0) || (UI.fEst === 'esg' && p.estoque <= 0) || (UI.fEst === 'semp' && !precoProd(p)) || (UI.fEst === 'oculto' && !p.ativo)));
   const catNome = (id) => (D.cats.find(c => c.id === id) || {}).nome || 'Sem categoria';
   const K = dn === 'mlz' ? { unid: es.mlz.unid, venda: es.mlz.venda, custo: es.mlz.custo } : dn === 'inv' ? { unid: es.inv.unid, venda: es.inv.venda, custo: es.inv.custo } : { unid: n.unid, venda: n.valorEst, custo: es.mlz.custo + es.inv.custo };
+  // custo dos produtos de investidor = custo real do lote (já com frete/taxas diluídos)
+  const custoTxt = (p) => {
+    const x = pp(p);
+    let ci = x.inv ? x.custoInv / x.inv : null;
+    if (ci === null && dn === 'inv') { const ls = (D.investidores || []).flatMap(i => i.lotes).filter(l => l.produto_id === p.id).sort((a, b) => b.data.localeCompare(a.data)); if (ls.length) ci = +ls[0].custo_unit || 0; }
+    if (ci === null) return +p.custo ? ` · custo ${brl(p.custo)}` : '';
+    const t = ci ? ` · custo com frete <b style="color:var(--txt)">${brl(ci)}</b>` : ' · <span style="color:var(--warn)">custo a definir</span>';
+    return t + (x.mlz && +p.custo && dn !== 'inv' ? ` · MLZ ${brl(p.custo)}` : '');
+  };
   const dono = (p) => { const x = pp(p); if (!x.inv) return ''; return `<div class="m"><span style="color:#6aa8ff">● Investidor</span> ${esc(x.nomes.join(' · '))}${x.mlz ? ` · <span style="color:var(--gold-hi)">● MLZ: ${x.mlz}</span>` : ''}</div>`; };
   $('#v-estoque').innerHTML = `
     <div class="ph"><div><h2 class="t">Estoque e produtos</h2><div class="sub">Produtos visíveis aparecem no site. Sem estoque, aparecem como “sob encomenda”.</div></div><button class="btn gold" data-novoprod><svg class="i"><use href="#i-plus"/></svg>Novo produto</button></div>
@@ -1123,7 +1132,7 @@ function vEstoque() {
       <img src="${esc(imgProd(p))}" alt="" loading="lazy">
       <div class="gr"><div class="n">${esc(nomeProd(p))}</div>
         <div class="m">${esc(catNome(p.categoria_id))}${p.ativo ? '' : ' · oculto do site'}</div>
-        <div class="m num">${precoProd(p) ? `<b style="color:var(--gold-hi)">${brl(precoProd(p))}</b>${+p.preco_promo && +p.preco_promo < +p.preco ? ` <s>${brl(p.preco)}</s>` : ''}` : '<span style="color:var(--warn)">sem preço</span>'}${+p.custo ? ` · custo ${brl(p.custo)}` : ''}</div>${dono(p)}</div>
+        <div class="m num">${precoProd(p) ? `<b style="color:var(--gold-hi)">${brl(precoProd(p))}</b>${+p.preco_promo && +p.preco_promo < +p.preco ? ` <s>${brl(p.preco)}</s>` : ''}` : '<span style="color:var(--warn)">sem preço</span>'}${custoTxt(p)}</div>${dono(p)}</div>
       <div class="qtd"><button data-q="${p.id}" data-d="-1">−</button><span class="num ${p.estoque <= 0 ? 'zero' : ''}">${p.estoque}</span><button data-q="${p.id}" data-d="1">+</button></div>
       <button class="btn sm line" data-editprod="${p.id}" title="Editar"><svg class="i"><use href="#i-edit"/></svg></button>
     </div>`).join('') : '<div class="vazio">Nenhum produto aqui.</div>'}`;
