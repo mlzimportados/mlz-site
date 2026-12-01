@@ -1344,6 +1344,7 @@ function cardRevend({ ind, c }) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
         ${c.aPagar > 0.004 ? `<button class="btn sm gold" data-pagaref="${ind.id}">Marcar ${brl(c.aPagar)} como pago</button>` : ''}
         <button class="btn sm line" data-editref="${ind.id}"><svg class="i"><use href="#i-edit"/></svg>Editar</button>
+        <button class="btn sm line" data-delref="${ind.id}" style="color:#e07a7a;border-color:rgba(224,122,122,.45)">Apagar revendedor</button>
       </div>
       ${c.linhas.length ? c.linhas.map(({ p, base, com }) => `<div class="linha"><div class="gr"><div class="n">${esc(p.nome)} · <span class="num">${brl(base)}</span></div>
         <div class="m">${new Date(p.pago_em || p.criado_em).toLocaleDateString('pt-BR')} · Pedido #${p.id} · ${(p.itens || []).filter(i => i.produto_id).map(i => `${i.quantidade}× ${esc(i.descricao)}`).join(', ')}</div></div>
@@ -1379,6 +1380,16 @@ $('#v-revend').addEventListener('click', async (e) => {
     const ind = D.indicadores.find(i => i.id === +b.dataset.pagaref); const c = contaRevend(ind);
     if (!confirm(`Marcar ${brl(c.aPagar)} de comissão como pago para ${ind.nome}?`)) return;
     await tentar(() => api.pagarComissao(c.linhas.filter(x => !x.p.comissao_paga_em).map(x => x.p.id)), 'Comissão marcada como paga');
+    return carregar();
+  }
+  if ((b = e.target.closest('[data-delref]'))) {
+    const ind = D.indicadores.find(i => i.id === +b.dataset.delref); const c = contaRevend(ind);
+    let msg = `Apagar o revendedor ${ind.nome} (código ${ind.codigo})?\n\nO código deixa de funcionar na sacola e ele perde o acesso às indicações em Minha conta. Os pedidos continuam no painel normalmente.`;
+    if (c.pedidos) msg += `\n\nEle tem ${c.pedidos} pedido(s) indicado(s); essas vendas saem desta aba.`;
+    if (c.aPagar > 0.004) msg += `\n\nATENÇÃO: ainda há ${brl(c.aPagar)} de comissão A PAGAR para ele. Se apagar, esse valor some daqui. Se quiser só parar o código, use Editar e desmarque “Ativo”.`;
+    if (!confirm(msg)) return;
+    await tentar(() => api.excluirIndicador(ind.id), 'Revendedor apagado');
+    UI.refAbertos.delete(ind.id);
     return carregar();
   }
   if ((b = e.target.closest('[data-togref]'))) { const id = +b.dataset.togref; UI.refAbertos.has(id) ? UI.refAbertos.delete(id) : UI.refAbertos.add(id); vRevend(); }

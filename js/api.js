@@ -72,6 +72,7 @@ function criarApi(opts = {}) {
     salvarInvestidor: async (x) => { const { id, ...d } = x; return id ? ok(await sb.from('investidores').update(d).eq('id', id).select().single()) : ok(await sb.from('investidores').insert(d).select().single()); },
     indicadores: async () => ok(await sb.from('indicadores').select('*').order('nome')),
     indicacoes: async () => ok(await sb.from('pedidos').select('id, nome, itens, total, pago_em, criado_em, ref_id, ref_codigo, comissao_paga_em').eq('status', 'pago').not('ref_id', 'is', null).order('pago_em', { ascending: false })),
+    excluirIndicador: async (id) => ok(await sb.from('indicadores').delete().eq('id', id)),
     salvarIndicador: async (x) => { const { id, ...d } = x; return id ? ok(await sb.from('indicadores').update(d).eq('id', id).select().single()) : ok(await sb.from('indicadores').insert(d).select().single()); },
     pagarComissao: async (ids) => ok(await sb.from('pedidos').update({ comissao_paga_em: new Date().toISOString() }).in('id', ids)),
     excluirInvestidor: async (id) => ok(await sb.from('investidores').delete().eq('id', id)),
