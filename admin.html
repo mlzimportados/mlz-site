@@ -1171,6 +1171,7 @@ function editarProduto(id) {
     <div class="grid3"><label class="f">Estoque<input class="in num" type="number" min="0" name="estoque" value="${p.estoque}"></label>
     <label class="chk" style="align-self:end;height:44px"><input type="checkbox" name="ativo" ${p.ativo ? 'checked' : ''}>Visível no site</label>
     <label class="chk" style="align-self:end;height:44px"><input type="checkbox" name="destaque" ${p.destaque ? 'checked' : ''}>Destaque</label></div>
+    <label class="chk"><input type="checkbox" name="oculto" ${p.oculto ? 'checked' : ''}>Oculto da vitrine (vende só pelo link direto)</label>${id ? `<div style="font-size:.85em;opacity:.75;margin-top:-6px">Link direto: https://mlzcompany.com/#p${id}</div>` : ''}
     <div class="mfoot">${id ? '<button type="button" class="btn red" id="fpDel" style="margin-right:auto">Excluir</button>' : ''}<button type="button" class="btn line" data-fechar>Cancelar</button><button class="btn gold" id="fpSalvar">Salvar</button></div></form>`);
   let arquivo = null;
   $('#fpFile').onchange = (e) => { arquivo = e.target.files[0]; if (arquivo) $('#fpImg').src = URL.createObjectURL(arquivo); };
@@ -1183,7 +1184,7 @@ function editarProduto(id) {
     const num = (k) => { const s = String(fd.get(k) || '').trim(); return s ? r2(+s.replace(/\./g, '').replace(',', '.')) : null; };
     const d = { nome: fd.get('nome').trim(), marca: fd.get('marca').trim() || null, categoria_id: +fd.get('categoria_id') || null, tipo: fd.get('tipo').trim() || null, familia: fd.get('familia').trim() || null, genero: fd.get('genero') || null,
       descricao: fd.get('descricao').trim() || null, preco: num('preco'), preco_promo: num('preco_promo'), custo: num('custo'), estoque: parseInt(fd.get('estoque'), 10) || 0,
-      ativo: fd.get('ativo') === 'on', destaque: fd.get('destaque') === 'on' };
+      ativo: fd.get('ativo') === 'on', destaque: fd.get('destaque') === 'on', oculto: fd.get('oculto') === 'on' };
     $('#fpSalvar').disabled = true;
     try {
       if (arquivo) d.imagem = await api.enviarFoto(arquivo);

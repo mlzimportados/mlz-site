@@ -446,7 +446,7 @@ const linkIg = () => igUser() ? `https://ig.me/m/${igUser()}` : null;
 
 // ---------- vitrine em destaque ----------
 function montarSpot() {
-  const disp = PRODS.filter(p => !esgotado(p));
+  const disp = PRODS.filter(p => !p.oculto && !esgotado(p));
   let dest = disp.filter(p => p.destaque); if (dest.length < 3) dest = disp.slice(0, 6);
   dest = dest.slice(0, 6);
   if (!dest.length) { document.getElementById('stage').style.display = 'none'; return; }
@@ -484,7 +484,7 @@ function montarSpot() {
 
 // ---------- aromas ----------
 function montarAromas() {
-  const cont = {}; PRODS.forEach(p => { if (p.familia && !esgotado(p)) cont[p.familia] = (cont[p.familia] || 0) + 1; });
+  const cont = {}; PRODS.forEach(p => { if (p.familia && !p.oculto && !esgotado(p)) cont[p.familia] = (cont[p.familia] || 0) + 1; });
   const fams = Object.keys(cont).sort((a, b) => cont[b] - cont[a] || a.localeCompare(b));
   if (fams.length < 2) { document.getElementById('aromas').style.display = 'none'; return; }
   document.getElementById('aromaGrid').innerHTML = fams.map(f => `<button class="aroma ${famSel === f ? 'on' : ''}" style="--c:${corFam(f)}" data-f="${esc(f)}">
@@ -513,13 +513,13 @@ function cardProd(p) {
 function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const GEN = [['', 'Todos os produtos'], ['masculino', 'Masculinos'], ['feminino', 'Femininos'], ['unissex', 'Unissex']];
-  const base0 = PRODS.filter(p => (!famSel || (p.familia === famSel && !esgotado(p))) && (!q || (nomeCompleto(p) + ' ' + (p.familia || '') + ' ' + (p.descricao || '')).toLowerCase().includes(q)));
+  const base0 = PRODS.filter(p => !p.oculto && (!famSel || (p.familia === famSel && !esgotado(p))) && (!q || (nomeCompleto(p) + ' ' + (p.familia || '') + ' ' + (p.descricao || '')).toLowerCase().includes(q)));
   const cg = { '': base0.length }; base0.forEach(p => { if (p.genero) cg[p.genero] = (cg[p.genero] || 0) + 1; });
   document.getElementById('generos').innerHTML = GEN.filter(([k]) => !k || cg[k]).map(([k, l]) => `<button class="${genSel === k ? 'on' : ''}" data-g="${k}">${k ? l : 'Todos'}<small>${cg[k] || 0}</small></button>`).join('');
   const base = base0.filter(p => !genSel || p.genero === genSel);
   // abas de marca (contagem respeita aroma/busca)
   const cont = {}; base.forEach(p => { const m = marcaBase(p.marca); cont[m] = (cont[m] || 0) + 1; });
-  const todasMarcas = [...new Set(PRODS.map(p => marcaBase(p.marca)))].sort((a, b) => PRODS.filter(p => marcaBase(p.marca) === b).length - PRODS.filter(p => marcaBase(p.marca) === a).length || a.localeCompare(b));
+  const todasMarcas = [...new Set(PRODS.filter(p => !p.oculto).map(p => marcaBase(p.marca)))].sort((a, b) => PRODS.filter(p => !p.oculto && marcaBase(p.marca) === b).length - PRODS.filter(p => !p.oculto && marcaBase(p.marca) === a).length || a.localeCompare(b));
   if (marcaSel && !cont[marcaSel]) marcaSel = '';
   document.getElementById('marcas').innerHTML = `<button class="${marcaSel ? '' : 'on'}" data-m="">Todas as marcas</button>` +
     todasMarcas.filter(m => cont[m]).map(m => `<button class="${marcaSel === m ? 'on' : ''}" data-m="${esc(m)}">${esc(m)}<small>${cont[m]}</small></button>`).join('');
