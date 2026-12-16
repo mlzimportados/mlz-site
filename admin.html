@@ -185,6 +185,10 @@ h2.t{font-family:var(--hd);font-weight:600;font-size:26px;letter-spacing:-.6px;m
 /* nova venda */
 .form{display:grid;gap:16px}
 .form>*,.grid2>*,.grid3>*,.f{min-width:0}.in{min-width:0}
+/* iPhone (Safari): campo de data tem largura própria e vaza por cima do vizinho; força a caber na coluna */
+input.in[type=date],input.in[type=month],input.in[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;width:100%;text-align:left}
+input.in::-webkit-date-and-time-value{text-align:left;margin:0}
+.prow>*{min-width:0}.prow .chk{white-space:nowrap}
 @media(max-width:380px){.grid2{grid-template-columns:1fr}.linha{flex-wrap:wrap}.linha .gr{flex-basis:100%}}
 .card{padding:22px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
 .card>h3{font-family:var(--hd);font-size:13px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);margin-bottom:16px}
