@@ -113,7 +113,7 @@ section.blk{padding:76px 0 0}
 @media(max-width:640px){.grade{grid-template-columns:repeat(2,1fr);gap:26px 12px}}
 .prod{cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;align-self:start;text-align:left;min-width:0}
 .pimg{position:relative;aspect-ratio:4/5;border-radius:18px;background:radial-gradient(80% 60% at 50% 60%,rgba(52,96,150,.32),transparent 75%),var(--surface);border:1px solid var(--line);overflow:hidden;transition:border-color .3s}
-.pimg img{position:absolute;inset:10%;width:80%;height:80%;object-fit:contain;filter:drop-shadow(0 18px 22px rgba(0,0,0,.5));transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.pimg img{position:absolute;left:50%;top:50%;translate:-50% -50%;width:var(--fw,80%);height:var(--fh,80%);object-fit:contain;filter:drop-shadow(0 18px 22px rgba(0,0,0,.5));transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .prod:hover .pimg{border-color:rgba(217,178,76,.35)}
 .prod:hover .pimg img{transform:scale(1.05) translateY(-4px)}
 .off{position:absolute;top:12px;right:12px;z-index:1;font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.55);color:var(--gold-hi);letter-spacing:.5px}
@@ -413,7 +413,7 @@ footer{margin-top:64px;padding:0 0 22px}
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261117o"></script>
+<script src="js/api.js?v=20261216a"></script>
 <script>
 const api = criarApi({ conta: true });
 let CFG = {}, PRODS = [], famSel = '', marcaSel = '', genSel = '', spotIdx = 0, spotTimer;
@@ -435,6 +435,23 @@ const temPromo = p => p.preco_promo && +p.preco_promo > 0 && +p.preco_promo < +p
 const precoFinal = p => temPromo(p) ? +p.preco_promo : (+p.preco || null);
 const pctOff = p => temPromo(p) ? Math.round((1 - p.preco_promo / p.preco) * 100) : 0;
 const imgSrc = p => p.imagem || 'img/logo_gold.png';
+// Padroniza o tamanho visual das fotos: todas ocupam mais ou menos a mesma área,
+// seja frasco alto e fino, caixa larga ou foto quadrada. [área alvo, largura máx., altura máx.] em fração da caixa.
+const FOTO_CFG = { pimg: [.5, .9, .8], sfoto: [.46, .86, .9], slide: [.42, .8, 1] };
+function ajFoto(img) {
+  const box = img && img.parentElement, r = img && img.naturalWidth / img.naturalHeight;
+  if (!box || !r || !isFinite(r)) return;
+  const k = Object.keys(FOTO_CFG).find(c => box.classList.contains(c)); if (!k) return;
+  const [T, mw, mh] = FOTO_CFG[k];
+  const W = box.clientWidth, H = k === 'sfoto' ? Math.min(box.clientHeight, innerWidth <= 760 ? 290 : 440) : box.clientHeight;
+  if (!W || !H) return;
+  let h = Math.sqrt(T * W * H / r), w = h * r;
+  if (w > mw * W) { w = mw * W; h = w / r; }
+  if (h > mh * H) { h = mh * H; w = h * r; }
+  if (k === 'pimg') { img.style.setProperty('--fw', (w / W * 100).toFixed(2) + '%'); img.style.setProperty('--fh', (h / H * 100).toFixed(2) + '%'); }
+  else { img.style.width = Math.round(w) + 'px'; img.style.height = Math.round(h) + 'px'; img.style.maxWidth = img.style.maxHeight = 'none'; }
+}
+let ajFotoT; addEventListener('resize', () => { clearTimeout(ajFotoT); ajFotoT = setTimeout(() => document.querySelectorAll('.sfoto img,.slide img').forEach(ajFoto), 150); });
 const nomeCompleto = p => [p.marca, p.nome].filter(Boolean).join(' ');
 const pixDesc = () => { const d = parseFloat(String(CFG.pix_desconto || '').replace(',', '.')); return d > 0 && d < 50 ? d : 0; };
 const noPix = v => Math.round(v * (100 - pixDesc())) / 100;
@@ -450,7 +467,7 @@ function montarSpot() {
   let dest = disp.filter(p => p.destaque); if (dest.length < 3) dest = disp.slice(0, 6);
   dest = dest.slice(0, 6);
   if (!dest.length) { document.getElementById('stage').style.display = 'none'; return; }
-  document.getElementById('slides').innerHTML = dest.map((p, i) => `<div class="slide ${i ? '' : 'on'}"><img src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>`).join('');
+  document.getElementById('slides').innerHTML = dest.map((p, i) => `<div class="slide ${i ? '' : 'on'}"><img onload="ajFoto(this)" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>`).join('');
   document.getElementById('dots').innerHTML = dest.length > 1 ? dest.map((_, i) => `<button class="${i ? '' : 'on'}" data-i="${i}" aria-label="Produto ${i + 1}"></button>`).join('') : '';
   const mostrar = (i) => {
     spotIdx = (i + dest.length) % dest.length; const p = dest[spotIdx];
@@ -504,7 +521,7 @@ const marcaBase = (m) => (m || 'Outras').replace(/\s+Pride$/i, '');
 function cardProd(p) {
   const enc = esgotado(p);
   return `<button class="prod${enc ? ' enc' : ''}${enc && precoVisivel(p) ? ' encp' : ''}" data-id="${p.id}">
-      <div class="pimg">${enc ? '<span class="tagenc">Sob encomenda</span>' : ''}<img loading="lazy" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
+      <div class="pimg">${enc ? '<span class="tagenc">Sob encomenda</span>' : ''}<img loading="lazy" onload="ajFoto(this)" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
       <div class="pinfo"><div class="pb">${esc(p.marca || '')}</div><div class="pn">${esc(p.nome)}</div>
         ${enc ? '' : p.familia ? `<div class="pf" style="--c:${corFam(p.familia)}">${esc(p.familia)}</div>` : (p.tipo ? `<div class="pf">${esc(p.tipo)}</div>` : '')}
         <div class="pp">${!precoVisivel(p) ? 'Esgotado · encomende o seu' : precoHtml(p)}</div>${enc && precoVisivel(p) ? '<div class="ppix">Sob encomenda</div>' : ''}${!enc && pixDesc() && precoFinal(p) ? `<div class="ppix">${brl(noPix(precoFinal(p)))} no Pix</div>` : ''}</div>
@@ -561,7 +578,7 @@ function abrir(id) {
   const niveis = [['saída', 'saída'], ['corpo', 'corpo'], ['fundo', 'fundo']].filter(([k]) => n[k]);
   document.getElementById('sbox').innerHTML = `
     <button class="x" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
-    <div class="sfoto"><img src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
+    <div class="sfoto"><img onload="ajFoto(this)" src="${esc(imgSrc(p))}" alt="${esc(nomeCompleto(p))}"></div>
     <div class="sdet">
       <div class="pb">${esc(p.marca || '')}</div>
       <div class="pn">${esc(p.nome)}</div>

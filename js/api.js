@@ -13,6 +13,29 @@ async function mlzPagamento(body, token) {
   if (!r.ok) throw new Error(d.erro || 'Não foi possível iniciar o pagamento.');
   return d;
 }
+// Foto sem fundo (PNG/WebP com transparência): corta as margens vazias antes de enviar,
+// para o produto aparecer no mesmo tamanho dos outros no site. Fotos com fundo vão como estão.
+async function mlzCortarMargens(file) {
+  if (!/^image\/(png|webp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file), W = bmp.width, H = bmp.height;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+    const px = cx.getImageData(0, 0, W, H).data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return file;
+    const pad = Math.round(Math.max(W, H) * 0.006);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (w * h > W * H * 0.94) return file; // já está bem cortada
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').drawImage(cv, x0, y0, w, h, 0, 0, w, h);
+    const blob = await new Promise(r => out.toBlob(r, 'image/webp', 0.95));
+    if (!blob || blob.type !== 'image/webp') return file;
+    return new File([blob], file.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' });
+  } catch (e) { return file; }
+}
 const PROD_PUBLICO = 'id,nome,marca,categoria_id,tipo,descricao,familia,genero,preco,preco_promo,estoque,imagem,ativo,destaque,oculto';
 
 // criarApi({ conta: true }) = páginas da loja: login do CLIENTE, separado do login do painel admin
@@ -51,6 +74,7 @@ function criarApi(opts = {}) {
     vincularConta: async (clienteId, email) => ok(await sb.rpc('vincular_conta', { p_cliente_id: clienteId, p_email: email || '' })),
     excluirProduto: async (id) => ok(await sb.from('produtos').delete().eq('id', id)),
     enviarFoto: async (file) => {
+      file = await mlzCortarMargens(file);
       const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
       const caminho = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       ok(await sb.storage.from('produtos').upload(caminho, file, { upsert: false, contentType: file.type }));
