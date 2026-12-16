@@ -190,8 +190,9 @@ h2.t{font-family:var(--hd);font-weight:600;font-size:26px;letter-spacing:-.6px;m
 .card>h3{font-family:var(--hd);font-size:13px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);margin-bottom:16px}
 @media(max-width:560px){.card{padding:18px 16px}}
 .item{display:grid;grid-template-columns:1fr 76px 120px 36px;gap:10px;align-items:end}
+.item .ilote{grid-column:1/-2}
 .item+.item{margin-top:12px}
-@media(max-width:560px){.item{grid-template-columns:1fr 1fr 36px}.item .iprod{grid-column:1/-1}}
+@media(max-width:560px){.item{grid-template-columns:1fr 1fr 36px}.item .iprod{grid-column:1/-1}.item .ilote{grid-column:1/-2}}
 .xbtn{width:36px;height:44px;display:grid;place-items:center;border-radius:10px;color:var(--faint)}
 .xbtn:hover{color:var(--bad)}
 .tot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
@@ -822,6 +823,27 @@ function editarCliente(id) {
 
 // ---------- NOVA VENDA ----------
 let NV;
+// lotes do produto com saldo (do mais antigo ao mais novo), para escolher de qual lote saiu a venda
+function lotesComSaldo(pid) {
+  const vend = vendidoPorLote(), vistos = new Map();
+  for (const l of todosLotes()) vistos.set(l.id, l);
+  for (const inv of (D.investidores || [])) for (const l of inv.lotes) if (!vistos.has(l.id)) vistos.set(l.id, l);
+  return [...vistos.values()].filter(l => l.produto_id === +pid).map(l => ({ ...l, saldo: l.quantidade - (vend.get(l.id) || 0) }))
+    .filter(l => l.saldo > 0).sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id);
+}
+const nomeDoLote = (l) => {
+  const c = l.compra || (D.compras || []).find(x => x.id === l.compra_id);
+  const nome = c && c.descricao ? c.descricao.split(' · ')[0] : 'Compra de ' + dataBR(l.data);
+  const dono = l.investidor_id ? (((D.investidores || []).find(i => i.id === l.investidor_id) || {}).nome || 'Investidor') : 'MLZ';
+  return `${nome} · ${dono}`;
+};
+function loteOpts(it) {
+  const ls = lotesComSaldo(it.prod);
+  if (!ls.length) return '';
+  return `<label class="f ilote">Lote<select class="in" data-it="${NV.itens.indexOf(it)}" data-ik="lote">
+    <option value="">Automático (lote mais antigo: ${esc(nomeDoLote(ls[0]))})</option>
+    ${ls.map(l => `<option value="${l.id}" ${String(it.lote) === String(l.id) ? 'selected' : ''}>${esc(nomeDoLote(l))} · ${l.saldo} disponível · custo ${brl(+l.custo_unit)}</option>`).join('')}</select></label>`;
+}
 function novaVendaVazia() {
   return { cliId: '', novoCli: { nome: '', telefone: '', instagram: '' }, data: hojeISO(), canal: 'WhatsApp', forma: 'Pix', obs: '', ent: '', endTxt: '',
     itens: [{ prod: '', desc: '', qtd: 1, preco: '' }], descPix: false, nCartao: 1, acresc: '', taxa: '', modo: 'avista', recebido: true, nParc: 3, entrada: '', juros: '', jurosTipo: 'mes', primeiroVenc: addMeses(hojeISO(), 1), parcelas: [], parcelasEditadas: false };
@@ -914,6 +936,7 @@ function vNova() {
           <label class="f">Qtd<input class="in num" type="number" min="1" data-it="${i}" data-ik="qtd" value="${it.qtd}"></label>
           <label class="f">Preço un.<input class="in num" inputmode="decimal" data-it="${i}" data-ik="preco" value="${esc(it.preco)}" placeholder="0,00"></label>
           <button class="xbtn" data-delit="${i}" title="Remover" ${NV.itens.length === 1 ? 'disabled style="opacity:.3"' : ''}><svg class="i"><use href="#i-x"/></svg></button>
+          ${it.prod && it.prod !== 'outro' ? loteOpts(it) : ''}
         </div>`).join('')}
         <button class="btn sm line" style="margin-top:12px" data-addit><svg class="i"><use href="#i-plus"/></svg>Adicionar produto</button>
         <div class="tot"><span>Total da venda${descPixNV() ? ` (com ${brl(-descPixNV())} de desconto Pix)` : ''}${acrescNV() ? ` (com ${brl(acrescNV())} de acréscimo)` : ''}</span><b class="num">${brl(totalNV())}</b></div>
@@ -960,6 +983,7 @@ function lerCampo(el) {
   if (el.dataset.nc) { NV.novoCli[el.dataset.nc] = el.value; return false; }
   if (el.dataset.it !== undefined) {
     const it = NV.itens[+el.dataset.it]; it[el.dataset.ik] = el.value;
+    if (el.dataset.ik === 'prod') it.lote = '';
     if (el.dataset.ik === 'prod' && el.value && el.value !== 'outro') { const p = D.produtos.find(x => String(x.id) === el.value); if (p && precoProd(p)) it.preco = precoProd(p).toFixed(2).replace('.', ','); }
     NV.parcelasEditadas = false; return el.dataset.ik === 'prod';
   }
@@ -1003,7 +1027,10 @@ async function salvarVenda(btn) {
     if (qtd < 1) return toast('Quantidade inválida');
     if (preco <= 0) return toast('Informe o preço de cada produto');
     if (it.prod === 'outro') { if (!it.desc.trim()) return toast('Descreva o item “Outro”'); itens.push({ produto_id: '', descricao: it.desc.trim(), quantidade: qtd, preco_unit: preco }); }
-    else { const p = D.produtos.find(x => String(x.id) === String(it.prod)); if (p.estoque < qtd && !confirm(`${nomeProd(p)} tem só ${p.estoque} em estoque. Registrar mesmo assim?`)) return; itens.push({ produto_id: p.id, descricao: nomeProd(p), quantidade: qtd, preco_unit: preco }); }
+    else { const p = D.produtos.find(x => String(x.id) === String(it.prod)); if (p.estoque < qtd && !confirm(`${nomeProd(p)} tem só ${p.estoque} em estoque. Registrar mesmo assim?`)) return;
+      const lt = it.lote ? lotesComSaldo(p.id).find(l => String(l.id) === String(it.lote)) : null;
+      if (it.lote && lt && lt.saldo < qtd && !confirm(`O lote escolhido de ${nomeProd(p)} tem só ${lt.saldo}. O que faltar sai do lote mais antigo. Registrar assim?`)) return;
+      itens.push({ produto_id: p.id, descricao: nomeProd(p), quantidade: qtd, preco_unit: preco, lote_id: lt ? lt.id : '' }); }
   }
   if (descPixNV()) itens.push({ produto_id: '', descricao: `Desconto Pix (${String(pctCfg('pix_desconto')).replace('.', ',')}%)`, quantidade: 1, preco_unit: descPixNV() });
   if (acrescNV()) itens.push({ produto_id: '', descricao: `Juros do parcelamento (${NV.nCartao}x no cartão, pago pelo cliente)`, quantidade: 1, preco_unit: acrescNV() });
