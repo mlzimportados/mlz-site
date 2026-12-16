@@ -934,10 +934,12 @@ function vNova() {
           <label class="f iprod">Produto<select class="in" data-it="${i}" data-ik="prod">${prodOpts(it.prod)}</select>
             ${it.prod === 'outro' ? `<input class="in" style="margin-top:6px" data-it="${i}" data-ik="desc" placeholder="Descrição do item" value="${esc(it.desc)}">` : ''}</label>
           <label class="f">Qtd<input class="in num" type="number" min="1" data-it="${i}" data-ik="qtd" value="${it.qtd}"></label>
-          <label class="f">Preço un.<input class="in num" inputmode="decimal" data-it="${i}" data-ik="preco" value="${esc(it.preco)}" placeholder="0,00"></label>
+          <label class="f">Vendi por (un.)<input class="in num" inputmode="decimal" data-it="${i}" data-ik="preco" value="${esc(it.preco)}" placeholder="0,00" title="Pode mudar: vale só para esta venda, o preço do site não muda"></label>
           <button class="xbtn" data-delit="${i}" title="Remover" ${NV.itens.length === 1 ? 'disabled style="opacity:.3"' : ''}><svg class="i"><use href="#i-x"/></svg></button>
+          ${(() => { const p = it.prod && it.prod !== 'outro' ? D.produtos.find(x => String(x.id) === String(it.prod)) : null; return p && precoProd(p) ? `<div class="ilote" style="font-size:12px;color:var(--muted);margin-top:-4px">Preço no site: ${brl(precoProd(p))}</div>` : ''; })()}
           ${it.prod && it.prod !== 'outro' ? loteOpts(it) : ''}
         </div>`).join('')}
+        <div class="hint" style="margin-top:10px">O valor de cada produto vem com o preço do site, mas você pode mudar para o quanto realmente vendeu (mais barato ou mais caro). Isso vale só para esta venda: o preço no site continua o mesmo.</div>
         <button class="btn sm line" style="margin-top:12px" data-addit><svg class="i"><use href="#i-plus"/></svg>Adicionar produto</button>
         <div class="tot"><span>Total da venda${descPixNV() ? ` (com ${brl(-descPixNV())} de desconto Pix)` : ''}${acrescNV() ? ` (com ${brl(acrescNV())} de acréscimo)` : ''}</span><b class="num">${brl(totalNV())}</b></div>
       </div>
