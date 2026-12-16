@@ -326,7 +326,9 @@ async function abrirConta(acabouDeEntrar) {
     }
   } catch (err) { console.error(err); }
   try { const ss = await api.sessao(); CONTA.email_novo = (ss && ss.user && ss.user.new_email) || ''; if (ss && ss.user && ss.user.email) CONTA.email = ss.user.email; } catch (_) {}
-  try { CONTA.revenda = await api.meuPainelIndicacao(); } catch (err) { console.error(err); CONTA.revenda = null; }
+  // Aba "Indicações" (revendedores) desligada em 2026-12-16 a pedido. Para religar, troque a linha abaixo por:
+  // try { CONTA.revenda = await api.meuPainelIndicacao(); } catch (err) { console.error(err); CONTA.revenda = null; }
+  CONTA.revenda = null;
   CONTA.enderecos = CONTA.enderecos || []; CONTA.compras = CONTA.compras || []; CONTA.pendentes = CONTA.pendentes || [];
   if (acabouDeEntrar && voltarSacola) return seguir();
   renderDash();
