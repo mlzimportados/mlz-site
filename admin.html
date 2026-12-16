@@ -358,7 +358,7 @@ h2.t{font-family:var(--hd);font-weight:600;font-size:26px;letter-spacing:-.6px;m
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261117o"></script>
+<script src="js/api.js?v=20261216a"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -1582,6 +1582,10 @@ const todosLotes = () => (D.compras || []).flatMap(c => (c.lotes || []).map(l =>
 function vendidoPorLote(ate) {
   const m = new Map();
   for (const v of D.vendas) { if (ate && v.data > ate) continue; for (const i of v.venda_itens) if (i.lote_id) m.set(i.lote_id, (m.get(i.lote_id) || 0) + i.quantidade); }
+  // unidades vendidas antes do sistema (marcadas no lote) contam como vendidas
+  const fora = (l) => { if (+l.vendidos_fora > 0 && (!ate || l.data <= ate)) m.set(l.id, (m.get(l.id) || 0) + +l.vendidos_fora); };
+  for (const c of (D.compras || [])) for (const l of (c.lotes || [])) fora(l);
+  for (const inv of (D.investidores || [])) for (const l of (inv.lotes || [])) if (!l.compra_id) fora(l);
   return m;
 }
 const donoCompra = (c) => c.investidor_id ? (((D.investidores || []).find(i => i.id === c.investidor_id) || {}).nome || 'Investidor') : 'MLZ';
@@ -1589,6 +1593,9 @@ const donoCompra = (c) => c.investidor_id ? (((D.investidores || []).find(i => i
 const de12 = (v) => r2(Math.round((v * 1.12 - 9.9) / 10) * 10 + 9.9);
 const nomeLote = (l) => { const p = D.produtos.find(x => x.id === l.produto_id); return p ? nomeProd(p) : ''; };
 const ordLotes = (ls) => (ls || []).slice().sort((a, b) => nomeLote(a).localeCompare(nomeLote(b), 'pt-BR') || a.id - b.id);
+// partes da compra (ex.: lojas diferentes), cada uma com a sua cotação do dólar
+const partesCompra = (c) => { const m = new Map(); for (const l of (c.lotes || [])) if (l.parte) { const k = l.parte; if (!m.has(k)) m.set(k, { nome: k, dolar: l.dolar != null ? +l.dolar : (c.dolar != null ? +c.dolar : null), lotes: [] }); m.get(k).lotes.push(l); } return [...m.values()]; };
+const fmtDolar = (v) => (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const totCompra = (c) => r2((c.lotes || []).reduce((s, l) => s + l.quantidade * +l.custo_unit, 0));
 const margemDe = (preco, custo) => preco > 0 ? (preco - custo) / preco * 100 : null;
 // unidades da MLZ no estoque que ainda não estão em nenhum lote
@@ -1630,17 +1637,21 @@ function cardCompra(c, vend, lim) {
     <div class="chead" data-togcompra="${c.id}">
       <div class="av" style="${c.investidor_id ? 'color:#6aa8ff' : ''}">${c.estoque_inicial ? 'EI' : c.investidor_id ? 'IN' : 'MLZ'}</div>
       <div class="gr"><div class="n">${dataBR(c.data)} · ${esc(c.descricao || (c.estoque_inicial ? 'Estoque inicial' : 'Compra'))}</div>
-        <div class="m">${esc(donoCompra(c))}${c.dolar ? ` · dólar ${(+c.dolar).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : ''}</div></div>
+        <div class="m">${esc(donoCompra(c))}${partesCompra(c).length > 1 ? ` · ${partesCompra(c).length} partes · dólar ${[...new Set(partesCompra(c).map(x => x.dolar).filter(x => x != null))].map(fmtDolar).join(' / ')}` : c.dolar ? ` · dólar ${fmtDolar(c.dolar)}` : ''}</div></div>
       ${baixa ? `<span class="badge b-atrasado">${baixa} com margem baixa</span>` : resta ? `<span class="badge b-aberto">${resta} em estoque</span>` : `<span class="badge b-pago">Vendido</span>`}
     </div>
     <div class="ctot"><div>Produtos<b class="num">${brl(totCompra(c) - (+c.frete + +c.taxas + +c.outros))}</b></div><div>${+c.taxas || +c.outros ? 'Frete e taxas' : 'Frete'}${c.frete_pct != null ? ` (${String(+c.frete_pct).replace(".", ",")}%)` : ''}<b class="num">${brl(+c.frete + +c.taxas + +c.outros)}</b></div><div>Custo total<b class="num" style="color:var(--gold-hi)">${brl(totCompra(c))}</b></div></div>
     <div class="m" style="padding:8px 18px 10px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1;min-width:140px">${un} unidade${un === 1 ? '' : 's'} · ${resta} em estoque${+c.taxas ? ` · taxas ${brl(c.taxas)}` : ''}${+c.outros ? ` · outros ${brl(c.outros)}` : ''}</span>
       <button class="btn sm line" data-togcompra="${c.id}">${ab ? 'Ocultar produtos' : 'Ver produtos'}</button><button class="btn sm gold" data-editcompra="${c.id}"><svg class="i"><use href="#i-edit"/></svg>Editar compra</button></div>
     ${ab ? `<div class="cbody" style="padding-top:12px">
-      ${ls.map(l => { const p = D.produtos.find(x => x.id === l.produto_id) || {}; const v = vend.get(l.id) || 0; const mg = margemDe(precoProd(p), +l.custo_unit);
+      ${(() => { const pts = partesCompra(c); const linhaL = (l) => { const p = D.produtos.find(x => x.id === l.produto_id) || {}; const v = vend.get(l.id) || 0; const mg = margemDe(precoProd(p), +l.custo_unit);
         return `<div class="linha"><div class="gr"><div class="n">${esc(nomeProd(p) || 'Produto')} · ${l.quantidade} un.</div>
-          <div class="m">${l.custo_usd ? `US$ ${(+l.custo_usd).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ` : ''}${+l.custo_unit ? `custo real <b style="color:var(--txt)">${brl(l.custo_unit)}</b>/un.` : '<span style="color:var(--warn)">custo a definir</span>'}${mg !== null ? ` · margem <b style="color:${lim && mg < lim ? 'var(--bad)' : 'var(--ok)'}">${Math.round(mg)}%</b> no preço ${brl(precoProd(p))}` : ''}</div></div>
-          <span class="badge ${l.quantidade - v > 0 ? 'b-aberto' : 'b-pago'}">${v} vendida${v === 1 ? '' : 's'} · ${l.quantidade - v} resta${l.quantidade - v === 1 ? '' : 'm'}</span></div>`; }).join('')}
+          <div class="m">${+l.vendidos_fora ? `${l.vendidos_fora} vendida${+l.vendidos_fora === 1 ? '' : 's'} antes do sistema · ` : ''}${l.custo_usd ? `US$ ${(+l.custo_usd).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ` : ''}${+l.custo_unit ? `custo real <b style="color:var(--txt)">${brl(l.custo_unit)}</b>/un.` : '<span style="color:var(--warn)">custo a definir</span>'}${mg !== null ? ` · margem <b style="color:${lim && mg < lim ? 'var(--bad)' : 'var(--ok)'}">${Math.round(mg)}%</b> no preço ${brl(precoProd(p))}` : ''}</div></div>
+          <span class="badge ${l.quantidade - v > 0 ? 'b-aberto' : 'b-pago'}">${v} vendida${v === 1 ? '' : 's'} · ${l.quantidade - v} resta${l.quantidade - v === 1 ? '' : 'm'}</span></div>`; };
+        if (pts.length < 2) return ls.map(linhaL).join('');
+        const semParte = ls.filter(l => !l.parte);
+        return pts.map(pt => `<div class="m" style="margin:10px 0 4px;font-weight:600;color:var(--gold-hi)">${esc(pt.nome)}${pt.dolar != null ? ` · dólar ${fmtDolar(pt.dolar)}` : ''} <span style="font-weight:400;color:var(--muted)">· ${pt.lotes.reduce((s, l) => s + l.quantidade, 0)} un. · ${brl(pt.lotes.reduce((s, l) => s + l.quantidade * +l.custo_unit, 0))}</span></div>${ordLotes(pt.lotes).map(linhaL).join('')}`).join('')
+          + (semParte.length ? `<div class="m" style="margin:10px 0 4px;font-weight:600">Sem parte</div>${semParte.map(linhaL).join('')}` : ''); })()}
       ${c.obs ? `<div class="hint" style="margin-top:8px">${esc(c.obs)}</div>` : ''}
       ${ls.every(l => !vend.get(l.id)) ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm line" data-delcompra="${c.id}" style="color:var(--bad)">Excluir compra</button></div>` : '<div class="hint" style="margin-top:8px">Compra com vendas não pode ser excluída, mas pode ser editada.</div>'}
     </div>` : ''}
@@ -1653,14 +1664,18 @@ function formCompra(ini, ed) {
   const br = (v) => v === null || v === undefined || v === '' ? '' : String(v).replace('.', ',');
   const precoDe = (pid) => { const p = D.produtos.find(x => x.id === +pid); return p && precoProd(p) ? br(precoProd(p).toFixed(2)) : ''; };
   const vend = vendidoPorLote();
+  const partesIni = ed ? partesCompra(ed).map(x => ({ nome: x.nome, dolar: x.dolar })) : [];
+  let partesAtuais = partesIni.slice();
+  const optPartes = (sel) => `<option value="">Geral</option>` + partesAtuais.filter(x => x.nome).map(x => `<option ${x.nome === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  const linhaParte = (x = {}) => `<div class="cpt" style="display:flex;gap:8px;margin-bottom:6px"><input class="in" name="ptnome" placeholder="Loja / parte (ex.: Casilha)" value="${esc(x.nome || '')}" style="flex:2"><input class="in num" name="ptdolar" inputmode="decimal" placeholder="Dólar" value="${br(x.dolar)}" style="flex:1"><button type="button" class="btn sm line" data-rmparte style="padding:0;width:28px">✕</button></div>`;
   const linha = (it = {}) => `<div class="citem" ${it.lote_id ? `data-lote="${it.lote_id}"` : ''}>
       <select class="in" name="prod" ${it.lote_id ? 'disabled' : ''}>${opt(it.produto_id)}</select><input class="in num" name="qtd" inputmode="numeric" placeholder="Qtd" value="${it.quantidade ?? ''}">
       <input class="in num" name="usd" inputmode="decimal" placeholder="US$ un." value="${br(it.custo_usd)}"><input class="in num" name="brl" inputmode="decimal" placeholder="ou R$ un." value="${br(it.custo_brl)}">
       <input class="in num" name="venda" inputmode="decimal" placeholder="Venda R$" title="Preço de venda no site" value="${it.produto_id ? precoDe(it.produto_id) : ''}">
       ${it.lote_id ? '<span></span>' : '<button type="button" class="btn sm line" data-rmitem title="Tirar" style="padding:0;width:28px">✕</button>'}
-      <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12.5px;margin:-2px 2px 4px"><label style="display:inline-flex;gap:5px;align-items:center;color:var(--muted);cursor:pointer;white-space:nowrap"><input type="checkbox" name="sf" ${it.sem_frete ? 'checked' : ''} style="accent-color:var(--gold)">Sem frete</label><span class="m cprev" style="color:var(--muted)"></span></div></div>`;
+      <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12.5px;margin:-2px 2px 4px"><label class="cparte" style="display:${partesIni.length ? 'inline-flex' : 'none'};gap:5px;align-items:center;color:var(--muted);white-space:nowrap">Parte <select class="in" name="parte" data-sel="${esc(it.parte || '')}" style="padding:2px 6px;height:auto;font-size:12.5px;width:auto">${optPartes(it.parte)}</select></label><label style="display:inline-flex;gap:5px;align-items:center;color:var(--muted);cursor:pointer;white-space:nowrap"><input type="checkbox" name="sf" ${it.sem_frete ? 'checked' : ''} style="accent-color:var(--gold)">Sem frete</label><span class="m cprev" style="color:var(--muted)"></span></div></div>`;
   const C = ed || {};
-  const itensIni = ed ? ordLotes(ed.lotes).map(l => ({ lote_id: l.id, produto_id: l.produto_id, quantidade: l.quantidade, custo_usd: l.custo_usd, custo_brl: l.custo_usd ? '' : (+l.custo_base || ''), sem_frete: !!l.sem_frete }))
+  const itensIni = ed ? ordLotes(ed.lotes).map(l => ({ lote_id: l.id, produto_id: l.produto_id, quantidade: l.quantidade, custo_usd: l.custo_usd, custo_brl: l.custo_usd ? '' : (+l.custo_base || ''), sem_frete: !!l.sem_frete, parte: l.parte }))
     : ini ? ini.map(x => ({ produto_id: x.p.id, quantidade: x.qtd, custo_brl: +x.p.custo || '' })) : [{}];
   abrirModal(`<h3>${ed ? 'Editar compra' : ini ? 'Lote de estoque inicial' : 'Nova compra'}</h3><form id="fcompra" class="form">
     <div class="grid2"><label class="f">Data da compra<input class="in" type="date" name="data" value="${ed ? C.data : hojeISO()}"></label>
@@ -1669,7 +1684,10 @@ function formCompra(ini, ed) {
     ${ini || C.estoque_inicial ? '' : `<div class="grid2"><label class="f">Cotação do dólar (R$)<input class="in num" name="dolar" inputmode="decimal" placeholder="Ex.: 5,42" value="${br(C.dolar)}"></label>
     <label class="f">Frete (% sobre os produtos) <span id="cfrete" style="color:var(--faint)"></span><input class="in num" name="fpct" inputmode="decimal" placeholder="Ex.: 20" value="${C.frete_pct != null ? br(C.frete_pct) : ''}"></label></div>
     <div class="grid2"><label class="f">Taxas de importação (R$)<input class="in num" name="taxas" inputmode="decimal" placeholder="0,00" value="${+C.taxas ? br(C.taxas) : ''}"></label>
-    <label class="f">Outros custos (R$)<input class="in num" name="outros" inputmode="decimal" placeholder="0,00" value="${+C.outros ? br(C.outros) : ''}"></label></div>`}
+    <label class="f">Outros custos (R$)<input class="in num" name="outros" inputmode="decimal" placeholder="0,00" value="${+C.outros ? br(C.outros) : ''}"></label></div>
+    <div class="f" style="margin-bottom:4px">Partes da compra <span class="m" style="color:var(--faint);font-size:12px">· opcional: use quando a compra veio de lojas com cotações diferentes. Cada produto escolhe a sua parte.</span></div>
+    <div id="cpartes">${partesIni.map(linhaParte).join('')}</div>
+    <button type="button" class="btn sm line" data-addparte style="margin:0 0 10px"><svg class="i"><use href="#i-plus"/></svg>Adicionar parte (loja)</button>`}
     <div class="f" style="margin-bottom:4px">Produtos <span class="m" style="color:var(--faint);font-size:12px">· qtd · custo por unidade em US$ (usa a cotação) ou em R$ · preço de venda no site</span></div>
     <div id="citens">${itensIni.map(linha).join('')}</div>
     ${ini ? '' : '<button type="button" class="btn sm line" data-additem style="margin:4px 0 10px"><svg class="i"><use href="#i-plus"/></svg>Adicionar produto</button>'}
@@ -1680,14 +1698,17 @@ function formCompra(ini, ed) {
   const numU = (v) => { const s = String(v || '').trim(); return s ? +(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) || 0 : 0; };
   const ler = () => {
     const dolar = numU(f.dolar && f.dolar.value), fpct = f.fpct && f.fpct.value.trim() ? numU(f.fpct.value) : null;
-    const its = [...f.querySelectorAll('.citem')].map(el => ({ el, lote_id: +el.dataset.lote || null, produto_id: +el.querySelector('[name=prod]').value, quantidade: parseInt(el.querySelector('[name=qtd]').value) || 0, usd: numU(el.querySelector('[name=usd]').value), brl: numU(el.querySelector('[name=brl]').value), venda: numU(el.querySelector('[name=venda]').value), sf: el.querySelector('[name=sf]').checked }));
-    its.forEach(i => { i.base = i.brl || (i.usd && dolar ? i.usd * dolar : 0); });
+    const partes = [...f.querySelectorAll('.cpt')].map(el => ({ nome: el.querySelector('[name=ptnome]').value.trim(), dolar: numU(el.querySelector('[name=ptdolar]').value) || null })).filter(x => x.nome);
+    const dolPt = new Map(partes.map(x => [x.nome, x.dolar]));
+    const its = [...f.querySelectorAll('.citem')].map(el => { const ps = el.querySelector('[name=parte]'); const parte = ps && dolPt.has(ps.value) ? ps.value : null;
+      return { el, lote_id: +el.dataset.lote || null, produto_id: +el.querySelector('[name=prod]').value, quantidade: parseInt(el.querySelector('[name=qtd]').value) || 0, usd: numU(el.querySelector('[name=usd]').value), brl: numU(el.querySelector('[name=brl]').value), venda: numU(el.querySelector('[name=venda]').value), sf: el.querySelector('[name=sf]').checked, parte, dolarItem: parte ? dolPt.get(parte) : null }; });
+    its.forEach(i => { const d = i.dolarItem || dolar; i.base = i.brl || (i.usd && d ? i.usd * d : 0); });
     const tot = its.reduce((s, i) => s + i.base * i.quantidade, 0);
     const totFr = its.reduce((s, i) => s + (i.sf ? 0 : i.base * i.quantidade), 0);
     const frete = fpct !== null ? r2(totFr * fpct / 100) : (f.fpct ? 0 : +C.frete || 0), outros = num(f.taxas && f.taxas.value) + num(f.outros && f.outros.value), extra = frete + outros;
     if ($('#cfrete')) $('#cfrete').textContent = frete ? '· ' + brl(frete) : '';
     its.forEach(i => { i.custo = i.base ? r2(i.base + (!i.sf && totFr > 0 ? frete * i.base / totFr : 0) + (tot > 0 ? outros * i.base / tot : 0)) : 0; });
-    return { dolar, extra, its, tot, fpct, frete };
+    return { dolar, extra, its, tot, fpct, frete, partes };
   };
   const prev = () => {
     const { its, extra, tot } = ler(), lim = num(f.lim.value) || null;
@@ -1698,23 +1719,30 @@ function formCompra(ini, ed) {
       i.el.querySelector('.cprev').innerHTML = (i.custo ? `Custo real ${brl(i.custo)}/un.${mg !== null ? ` · venda ${brl(pr)} · margem <b style="color:${ruim ? 'var(--bad)' : 'var(--ok)'}">${Math.round(mg)}%</b>${ruim ? ' ⚠ abaixo do limite' : ''}` : ' · sem preço de venda'}` : (i.usd && !i.brl ? '<span style="color:var(--warn)">Informe a cotação do dólar</span>' : 'Custo a definir')) + (v ? ` · ${v} já vendida${v === 1 ? '' : 's'}` : ''); });
     $('#ctot').innerHTML = `Total: <b class="num">${brl(tot + extra)}</b>${baixa ? ` · <span style="color:var(--bad)">${baixa} com margem baixa</span>` : ''}`;
   };
-  f.addEventListener('input', prev);
-  f.addEventListener('change', (e) => { if (e.target.name === 'prod') { const el = e.target.closest('.citem'); el.querySelector('[name=venda]').value = precoDe(e.target.value); } prev(); });
+  const syncPartes = () => {
+    partesAtuais = [...f.querySelectorAll('.cpt')].map(el => ({ nome: el.querySelector('[name=ptnome]').value.trim(), dolar: el.querySelector('[name=ptdolar]').value })).filter(x => x.nome);
+    f.querySelectorAll('.citem').forEach(el => { const s = el.querySelector('[name=parte]'); const cur = s.value || s.dataset.sel; s.innerHTML = optPartes(cur); s.dataset.sel = s.value; el.querySelector('.cparte').style.display = partesAtuais.length ? 'inline-flex' : 'none'; });
+  };
+  f.addEventListener('input', (e) => { if (e.target.name === 'ptnome') syncPartes(); if (e.target.name === 'parte') e.target.dataset.sel = e.target.value; prev(); });
+  f.addEventListener('change', (e) => { if (e.target.name === 'parte') e.target.dataset.sel = e.target.value; if (e.target.name === 'prod') { const el = e.target.closest('.citem'); el.querySelector('[name=venda]').value = precoDe(e.target.value); } prev(); });
   f.addEventListener('click', (e) => {
-    if (e.target.closest('[data-additem]')) { $('#citens').insertAdjacentHTML('beforeend', linha({ produto_id: prods[0] && prods[0].id })); prev(); }
+    if (e.target.closest('[data-additem]')) { $('#citens').insertAdjacentHTML('beforeend', linha({ produto_id: prods[0] && prods[0].id })); syncPartes(); prev(); }
+    if (e.target.closest('[data-addparte]')) { $('#cpartes').insertAdjacentHTML('beforeend', linhaParte({ dolar: f.dolar && f.dolar.value ? f.dolar.value : '' })); syncPartes(); prev(); }
+    const rp = e.target.closest('[data-rmparte]'); if (rp) { rp.closest('.cpt').remove(); syncPartes(); prev(); }
     const rm = e.target.closest('[data-rmitem]'); if (rm && f.querySelectorAll('.citem').length > 1) { rm.closest('.citem').remove(); prev(); }
   });
   prev();
   f.onsubmit = async (e) => {
-    e.preventDefault(); const { dolar, its, fpct, frete } = ler();
+    e.preventDefault(); const { dolar, its, fpct, frete, partes } = ler();
     const ok = ed ? its.filter(i => i.lote_id || i.quantidade > 0) : its.filter(i => i.quantidade > 0);
     if (!ok.length) return toast('Informe a quantidade dos produtos.');
-    if (!ed && ok.some(i => !i.base)) return toast(ok.some(i => i.usd && !i.brl && !dolar) ? 'Informe a cotação do dólar.' : 'Informe o custo de todos os produtos.');
-    if (ok.some(i => i.usd && !i.brl && !dolar)) return toast('Informe a cotação do dólar.');
+    if (partes.some(x => !x.dolar)) return toast('Informe o dólar de cada parte.');
+    if (!ed && ok.some(i => !i.base)) return toast(ok.some(i => i.usd && !i.brl && !(i.dolarItem || dolar)) ? 'Informe a cotação do dólar.' : 'Informe o custo de todos os produtos.');
+    if (ok.some(i => i.usd && !i.brl && !(i.dolarItem || dolar))) return toast('Informe a cotação do dólar.');
     const bt = f.querySelector('.btn.gold'); bt.disabled = true;
     const corpo = { data: f.data.value, descricao: f.descricao.value.trim(), dolar: dolar || null,
       frete, frete_pct: fpct, taxas: num(f.taxas && f.taxas.value), outros: num(f.outros && f.outros.value),
-      itens: ok.map(i => ({ lote_id: i.lote_id, produto_id: i.produto_id, quantidade: i.quantidade, custo_usd: i.brl ? null : i.usd || null, custo_brl: i.brl || null, sem_frete: i.sf })) };
+      itens: ok.map(i => ({ lote_id: i.lote_id, produto_id: i.produto_id, quantidade: i.quantidade, custo_usd: i.brl ? null : i.usd || null, custo_brl: i.brl || null, sem_frete: i.sf, parte: i.parte, dolar: i.dolarItem })) };
     try {
       if (ed) await api.atualizarCompra({ id: ed.id, ...corpo });
       else await api.salvarCompra({ ...corpo, investidor_id: f.inv.value || null, estoque_inicial: !!ini });
