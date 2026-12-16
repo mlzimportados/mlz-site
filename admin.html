@@ -931,7 +931,7 @@ function htmlJuros() {
 function vNova() {
   if (!NV) NV = novaVendaVazia();
   if (!NV.parcelasEditadas) gerarParcelas();
-  const prodOpts = (sel) => `<option value="">Escolha o produto…</option>` + D.produtos.map(p => `<option value="${p.id}" ${String(sel) === String(p.id) ? 'selected' : ''}>${esc(nomeProd(p))} · ${p.estoque} em estoque${precoProd(p) ? ' · ' + brl(precoProd(p)) : ''}</option>`).join('') + `<option value="outro" ${sel === 'outro' ? 'selected' : ''}>Outro (digitar)</option>`;
+  const prodOpts = (sel) => `<option value="">Escolha o produto…</option>` + D.produtos.slice().sort((a, b) => nomeProd(a).localeCompare(nomeProd(b), 'pt-BR', { sensitivity: 'base' })).map(p => `<option value="${p.id}" ${String(sel) === String(p.id) ? 'selected' : ''}>${esc(nomeProd(p))} · ${p.estoque} em estoque${precoProd(p) ? ' · ' + brl(precoProd(p)) : ''}</option>`).join('') + `<option value="outro" ${sel === 'outro' ? 'selected' : ''}>Outro (digitar)</option>`;
   $('#v-nova').innerHTML = `
     <h2 class="t">Nova venda</h2><div class="sub">O estoque é descontado automaticamente ao salvar.</div>
     <div class="form">
