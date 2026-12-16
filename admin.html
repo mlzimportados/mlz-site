@@ -829,6 +829,14 @@ function editarCliente(id) {
 
 // ---------- NOVA VENDA ----------
 let NV;
+// vendas sem cliente identificado ficam todas num cliente só, criado na primeira vez
+const NOME_DESC = 'Cliente desconhecido';
+async function idClienteDesc() {
+  const c = D.clientes.find(x => x.nome === NOME_DESC);
+  if (c) return c.id;
+  const n = await api.salvarCliente({ nome: NOME_DESC, telefone: null, instagram: null });
+  D.clientes.push(n); return n.id;
+}
 // lotes do produto com saldo (do mais antigo ao mais novo), para escolher de qual lote saiu a venda
 function lotesComSaldo(pid) {
   const vend = vendidoPorLote(), vistos = new Map();
@@ -925,7 +933,7 @@ function vNova() {
     <h2 class="t">Nova venda</h2><div class="sub">O estoque é descontado automaticamente ao salvar.</div>
     <div class="form">
       <div class="card"><h3>Cliente</h3>
-        <label class="f">Cliente<select class="in" data-k="cliId"><option value="">+ Novo cliente</option>${D.clientes.map(c => `<option value="${c.id}" ${String(NV.cliId) === String(c.id) ? 'selected' : ''}>${esc(c.nome)}${c.telefone ? ' · ' + esc(c.telefone) : ''}</option>`).join('')}</select></label>
+        <label class="f">Cliente<select class="in" data-k="cliId"><option value="">+ Novo cliente</option><option value="desc" ${NV.cliId === 'desc' ? 'selected' : ''}>Cliente desconhecido (venda direta, sem identificar)</option>${D.clientes.filter(c => c.nome !== NOME_DESC).map(c => `<option value="${c.id}" ${String(NV.cliId) === String(c.id) ? 'selected' : ''}>${esc(c.nome)}${c.telefone ? ' · ' + esc(c.telefone) : ''}</option>`).join('')}</select></label>
         ${NV.cliId ? '' : `<div class="grid3" style="margin-top:10px">
           <label class="f" style="grid-column:1/-1">Nome do cliente<input class="in" data-nc="nome" value="${esc(NV.novoCli.nome)}" placeholder="Nome e sobrenome"></label>
           <label class="f">WhatsApp<input class="in" data-nc="telefone" inputmode="tel" value="${esc(NV.novoCli.telefone)}" placeholder="(11) 99999-9999"></label>
@@ -1048,7 +1056,7 @@ async function salvarVenda(btn) {
   if (Math.abs(total - soma) > 0.004 && !confirm(`As parcelas somam ${brl(soma)} e a venda é de ${brl(total)}. Salvar mesmo assim?`)) return;
   btn.disabled = true;
   try {
-    let cid = NV.cliId;
+    let cid = NV.cliId === 'desc' ? await idClienteDesc() : NV.cliId;
     if (!cid) { const c = await api.salvarCliente({ nome: NV.novoCli.nome.trim(), telefone: NV.novoCli.telefone.trim() || null, instagram: NV.novoCli.instagram.trim().replace(/^@/, '') || null }); cid = c.id; }
     const forma = NV.forma, taxa = taxaNV(), obsCartao = NV.forma === 'Cartão de crédito' && +NV.nCartao > 1 ? `Cartão ${NV.nCartao}x` : '';
     const vid = await api.registrarVenda({ p_cliente_id: +cid, p_data: NV.data, p_forma: forma, p_canal: NV.canal, p_obs: [obsCartao, NV.obs].filter(Boolean).join(' · ') || null, p_itens: itens,
@@ -1056,7 +1064,7 @@ async function salvarVenda(btn) {
     if (taxa > 0 && vid) { try { await api.salvarEntrega(+vid, { taxa }); } catch (e) { console.error(e); toast('Venda salva, mas a taxa não: ' + e.message); } }
     if (NV.ent && vid) {
       const end = NV.ent === 'entrega' ? (NV.endTxt || (NV.cliId ? cliObj(NV.cliId).endereco || '' : '')).trim() || null : null;
-      try { await api.salvarEntrega(+vid, { entrega: NV.ent, endereco: end, entrega_status: 'pendente' }); if (end) await api.salvarCliente({ id: +cid, endereco: end }); } catch (e) { console.error(e); toast('Venda salva, mas a entrega não: ' + e.message); }
+      try { await api.salvarEntrega(+vid, { entrega: NV.ent, endereco: end, entrega_status: 'pendente' }); if (end && NV.cliId !== 'desc') await api.salvarCliente({ id: +cid, endereco: end }); } catch (e) { console.error(e); toast('Venda salva, mas a entrega não: ' + e.message); }
     }
     toast('Venda registrada!');
     UI.abertos.add(+cid); NV = novaVendaVazia();
