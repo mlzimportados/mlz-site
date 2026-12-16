@@ -391,8 +391,10 @@ footer{margin-top:64px;padding:0 0 22px}
     <input class="cin p2only" name="tel" inputmode="tel" autocomplete="tel" placeholder="Seu WhatsApp com DDD" required>
     <input class="cin p2only" name="cpf" id="ccpf" inputmode="numeric" autocomplete="off" placeholder="CPF de quem vai receber ou retirar" maxlength="14" required>
     <input class="cin p2only" name="email" id="cemail" type="email" inputmode="email" autocomplete="email" placeholder="Seu e-mail (enviamos a confirmação da compra)" maxlength="120" required>
+    <!-- Código de indicação (revendedores) desligado em 2026-12-16 a pedido. Para religar, volte estas 2 linhas:
     <input class="cin p2only" name="ref" id="cref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Código de indicação (opcional)" maxlength="40">
     <div class="crefm p2only" id="crefm" hidden></div>
+    -->
     <div class="cmodo p2only" id="cmodo"><button type="button" data-modo="entrega" class="on"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Entrega</button><button type="button" data-modo="retirada"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>Retirar <small class="cgr">grátis</small></button></div>
     <div class="p2only"><div class="cend" id="cend">
       <div class="cends" id="cends" hidden></div>
@@ -668,8 +670,8 @@ async function checarRef() {
   if (REF_OK.nome === undefined) { m.hidden = true; return true; }
   m.className = 'crefm er'; m.textContent = 'Código não encontrado. Confira ou deixe em branco.'; return false;
 }
-document.getElementById('cref').addEventListener('change', checarRef);
-document.getElementById('cref').addEventListener('blur', checarRef);
+document.getElementById('cref')?.addEventListener('change', checarRef);
+document.getElementById('cref')?.addEventListener('blur', checarRef);
 const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || ''));
 const freteValor = () => MODO === 'entrega' && FRETE.sel ? +FRETE.sel.preco || 0 : 0;
 function renderFrete() {
@@ -808,7 +810,7 @@ fC.addEventListener('submit', async e => {
   if (!cpfOk(f.cpf.value)) { er.textContent = 'Informe um CPF válido de quem vai receber ou retirar o pedido.'; return f.cpf.focus(); }
   const email = f.email.value.trim().toLowerCase();
   if (!emailOk(email)) { er.textContent = 'Informe um e-mail válido para receber a confirmação da compra.'; return f.email.focus(); }
-  const ref = limpaRef(f.ref.value);
+  const ref = f.ref ? limpaRef(f.ref.value) : '';
   if (ref && !(await checarRef())) { er.textContent = 'Código de indicação não encontrado. Confira ou deixe em branco.'; return f.ref.focus(); }
   const end = {}; CAMPOS_END.forEach(k => end[k] = f[k].value.trim());
   end.uf = end.uf.toUpperCase();
