@@ -832,6 +832,17 @@ function editarCliente(id) {
 
 // ---------- NOVA VENDA ----------
 let NV;
+// busca sem acento e sem diferenciar maiúsculas; todas as palavras digitadas precisam aparecer no nome
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function prodOpts(sel, busca) {
+  const ws = semAcento(busca).split(/\s+/).filter(Boolean);
+  const ps = D.produtos.slice().sort((a, b) => nomeProd(a).localeCompare(nomeProd(b), 'pt-BR', { sensitivity: 'base' }))
+    .filter(p => String(sel) === String(p.id) || ws.every(w => semAcento(nomeProd(p)).includes(w)));
+  const vazio = ws.length && !ps.some(p => String(sel) !== String(p.id));
+  return `<option value="">${vazio ? 'Nenhum produto com esse nome' : ws.length ? `Escolha (${ps.length} encontrado${ps.length === 1 ? '' : 's'})…` : 'Escolha o produto…'}</option>`
+    + ps.map(p => `<option value="${p.id}" ${String(sel) === String(p.id) ? 'selected' : ''}>${esc(nomeProd(p))} · ${p.estoque} em estoque${precoProd(p) ? ' · ' + brl(precoProd(p)) : ''}</option>`).join('')
+    + `<option value="outro" ${sel === 'outro' ? 'selected' : ''}>Outro (digitar)</option>`;
+}
 // vendas sem cliente identificado ficam todas num cliente só, criado na primeira vez
 const NOME_DESC = 'Cliente desconhecido';
 async function idClienteDesc() {
@@ -931,7 +942,6 @@ function htmlJuros() {
 function vNova() {
   if (!NV) NV = novaVendaVazia();
   if (!NV.parcelasEditadas) gerarParcelas();
-  const prodOpts = (sel) => `<option value="">Escolha o produto…</option>` + D.produtos.slice().sort((a, b) => nomeProd(a).localeCompare(nomeProd(b), 'pt-BR', { sensitivity: 'base' })).map(p => `<option value="${p.id}" ${String(sel) === String(p.id) ? 'selected' : ''}>${esc(nomeProd(p))} · ${p.estoque} em estoque${precoProd(p) ? ' · ' + brl(precoProd(p)) : ''}</option>`).join('') + `<option value="outro" ${sel === 'outro' ? 'selected' : ''}>Outro (digitar)</option>`;
   $('#v-nova').innerHTML = `
     <h2 class="t">Nova venda</h2><div class="sub">O estoque é descontado automaticamente ao salvar.</div>
     <div class="form">
@@ -948,7 +958,7 @@ function vNova() {
       </div>
       <div class="card"><h3>Produtos</h3>
         ${NV.itens.map((it, i) => `<div class="item">
-          <label class="f iprod">Produto<select class="in" data-it="${i}" data-ik="prod">${prodOpts(it.prod)}</select>
+          <label class="f iprod">Produto<input class="in" type="search" data-it="${i}" data-ik="busca" value="${esc(it.busca || '')}" placeholder="Buscar pelo nome (ex.: khamrah)" autocomplete="off" enterkeyhint="search" style="margin-bottom:6px"><select class="in" data-it="${i}" data-ik="prod">${prodOpts(it.prod, it.busca)}</select>
             ${it.prod === 'outro' ? `<input class="in" style="margin-top:6px" data-it="${i}" data-ik="desc" placeholder="Descrição do item" value="${esc(it.desc)}">` : ''}</label>
           <label class="f">Qtd<input class="in num" type="number" min="1" data-it="${i}" data-ik="qtd" value="${it.qtd}"></label>
           <label class="f">Vendi por (un.)<input class="in num" inputmode="decimal" data-it="${i}" data-ik="preco" value="${esc(it.preco)}" placeholder="0,00" title="Pode mudar: vale só para esta venda, o preço do site não muda"></label>
@@ -1028,7 +1038,9 @@ function atualizarParciais(alvo) {
   const xb = $('#tbox'); if (xb) xb.innerHTML = htmlTaxa();
 }
 // input: só guarda (sem re-render, para não perder o foco)
-elNova.addEventListener('input', (e) => { const t = e.target; if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'date') { const muda = lerCampo(t); if (t.dataset.nc === undefined) atualizarParciais(t); } });
+elNova.addEventListener('input', (e) => { const t = e.target;
+  if (t.dataset.ik === 'busca') { const it = NV.itens[+t.dataset.it]; it.busca = t.value; const sel = t.parentElement.querySelector('select[data-ik=prod]'); if (sel) sel.innerHTML = prodOpts(it.prod, it.busca); return; }
+  if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'date') { const muda = lerCampo(t); if (t.dataset.nc === undefined) atualizarParciais(t); } });
 elNova.addEventListener('click', async (e) => {
   let b;
   if (e.target.closest('[data-addit]')) { NV.itens.push({ prod: '', desc: '', qtd: 1, preco: '' }); return vNova(); }
