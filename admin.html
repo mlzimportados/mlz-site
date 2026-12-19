@@ -407,11 +407,11 @@ function numeros(ini = '') {
       else { receber += +p.valor; if (p.vencimento < hoje) { atrasado += +p.valor; nAtraso++; } }
     }
   }
-  let unid = 0, valorEst = 0, custoEst = 0, esgot = 0, semPreco = 0;
-  for (const p of D.produtos) {
-    if (p.estoque > 0) { unid += p.estoque; valorEst += p.estoque * precoProd(p); custoEst += p.estoque * (+p.custo || 0); if (!precoProd(p)) semPreco++; }
-    else esgot++;
-  }
+  // estoque pelos lotes (inclui todos os lotes, como os lotes reserva da MLZ e dos investidores)
+  const ES = estoqueSplit();
+  const unid = ES.mlz.unid + ES.inv.unid, valorEst = ES.mlz.venda + ES.inv.venda, custoEst = ES.mlz.custo + ES.inv.custo;
+  let esgot = 0, semPreco = 0;
+  for (const p of D.produtos) { const x = ES.porProd.get(p.id); if (x && x.mlz + x.inv > 0) { if (!precoProd(p)) semPreco++; } else esgot++; }
   const itensVend = VP.reduce((s, v) => s + v.venda_itens.filter(i => i.produto_id || !/^(Juros do parcelamento|Desconto)/.test(i.descricao || '')).reduce((a, i) => a + i.quantidade, 0), 0);
   // resultado: lucro = vendas − custo dos itens; parte dos investidores sai do lucro
   let custoVend = 0, semCusto = 0, parteInv = 0, lucroMes = 0;
@@ -448,32 +448,36 @@ function numeros(ini = '') {
   // investimento da MLZ = custo do estoque próprio + custo dos produtos próprios já vendidos
   let custoVendMLZ = 0;
   for (const v of D.vendas) for (const i of v.venda_itens) if (i.produto_id && !i.investidor_id) custoVendMLZ += i.quantidade * (+i.custo_unit || 0);
-  const custoEstMLZ = estoqueSplit().mlz.custo, investMLZ = custoVendMLZ + custoEstMLZ;
+  const custoEstMLZ = ES.mlz.custo, investMLZ = custoVendMLZ + custoEstMLZ;
   const pagoInv = (D.investidores || []).reduce((s, i) => s + i.repasses.reduce((a, r) => a + +r.valor, 0), 0);
   return { caixa, receber, atrasado, vendido, caixaMes, vendidoMes, nAtraso, unid, valorEst, custoEst, esgot, semPreco, itensVend, custoVend, semCusto, parteInv, lucroBruto, lucroMLZ, lucroMes, pagoInv, taxas, custoVendMLZ, custoEstMLZ, investMLZ, RM, RI };
 }
-// estoque separado: unidades livres dos lotes de investidores x resto da MLZ
+// estoque separado pelos lotes: o que resta de cada lote (compras da MLZ, compras de investidores e lotes reserva).
+// unidades em estoque que não estão em nenhum lote contam como da MLZ, pelo custo cadastrado do produto.
 function estoqueSplit() {
-  const vendLote = new Map();
-  for (const v of D.vendas) for (const i of v.venda_itens) if (i.lote_id) vendLote.set(i.lote_id, (vendLote.get(i.lote_id) || 0) + i.quantidade);
-  const livreProd = new Map(), porInv = new Map();
-  for (const inv of (D.investidores || [])) for (const l of inv.lotes) {
-    const livre = Math.max(0, l.quantidade - (vendLote.get(l.id) || 0)); if (!livre) continue;
-    const arr = livreProd.get(l.produto_id) || []; arr.push({ inv, livre, custo: +l.custo_unit || 0 }); livreProd.set(l.produto_id, arr);
+  const vend = vendidoPorLote(), pm = new Map(D.produtos.map(p => [p.id, p])), vistos = new Map();
+  for (const l of todosLotes()) vistos.set(l.id, l);
+  for (const inv of (D.investidores || [])) for (const l of (inv.lotes || [])) if (!vistos.has(l.id)) vistos.set(l.id, l);
+  const invNome = (id) => ((D.investidores || []).find(i => i.id === id) || {}).nome || 'Investidor';
+  const mlz = { unid: 0, venda: 0, custo: 0, prods: 0 }, inv = { unid: 0, venda: 0, custo: 0, prods: 0 }, porProd = new Map(), porInv = new Map();
+  const pega = (pid) => { let x = porProd.get(pid); if (!x) { x = { mlz: 0, inv: 0, nomes: [], custoInv: 0, porInv: new Map() }; porProd.set(pid, x); } return x; };
+  for (const l of vistos.values()) {
+    const p = pm.get(l.produto_id); if (!p) continue;
+    const livre = Math.max(0, l.quantidade - (vend.get(l.id) || 0)); if (!livre) continue;
+    const c = +l.custo_unit || 0, pr = precoProd(p), x = pega(p.id), invId = l.investidor_id || (l.compra && l.compra.investidor_id) || null;
+    if (invId) {
+      inv.unid += livre; inv.venda += livre * pr; inv.custo += livre * c; x.inv += livre; x.custoInv += livre * c;
+      x.porInv.set(invId, (x.porInv.get(invId) || 0) + livre);
+      const o = porInv.get(invId) || { nome: invNome(invId), unid: 0 }; o.unid += livre; porInv.set(invId, o);
+    } else { mlz.unid += livre; mlz.venda += livre * pr; mlz.custo += livre * c; x.mlz += livre; }
   }
-  const mlz = { unid: 0, venda: 0, custo: 0, prods: 0 }, inv = { unid: 0, venda: 0, custo: 0, prods: 0 }, porProd = new Map();
+  // estoque sem lote (ex.: produto cadastrado direto, sem compra lançada)
   for (const p of D.produtos) {
-    if (p.estoque <= 0) continue;
-    let resta = p.estoque, usouInv = 0;
-    for (const x of (livreProd.get(p.id) || [])) {
-      const u = Math.min(resta, x.livre); if (!u) break;
-      resta -= u; usouInv += u; inv.unid += u; inv.venda += u * precoProd(p); inv.custo += u * x.custo;
-      const o = porInv.get(x.inv.id) || { nome: x.inv.nome, unid: 0 }; o.unid += u; porInv.set(x.inv.id, o);
-      const pp = porProd.get(p.id) || { mlz: 0, inv: 0, nomes: [], custoInv: 0 }; pp.inv += u; pp.custoInv = (pp.custoInv || 0) + u * x.custo; pp.nomes.push(`${x.inv.nome}: ${u}`); porProd.set(p.id, pp);
-    }
-    if (usouInv) inv.prods++;
-    if (resta > 0) { const pp = porProd.get(p.id) || { mlz: 0, inv: 0, nomes: [] }; pp.mlz = resta; porProd.set(p.id, pp); mlz.prods++; mlz.unid += resta; mlz.venda += resta * precoProd(p); mlz.custo += resta * (+p.custo || 0); }
+    if (!(p.estoque > 0) || !p.ativo) continue;
+    const x = porProd.get(p.id), extra = p.estoque - (x ? x.mlz + x.inv : 0); if (extra <= 0) continue;
+    const y = pega(p.id); y.mlz += extra; mlz.unid += extra; mlz.venda += extra * precoProd(p); mlz.custo += extra * (+p.custo || 0);
   }
+  for (const x of porProd.values()) { if (x.mlz) mlz.prods++; if (x.inv) inv.prods++; x.nomes = [...x.porInv].map(([id, u]) => `${invNome(id)}: ${u}`); }
   return { mlz, inv, porInv: [...porInv.values()], porProd };
 }
 const cliNome = (id) => (D.clientes.find(c => c.id === id) || {}).nome || 'Cliente';
@@ -534,7 +538,7 @@ function vResumo() {
     </div>
     <div class="sec"><h3><svg class="i"><use href="#i-box"/></svg>Estoque para vender</h3>
       <div class="kpis">
-        <div class="kpi"><div class="l">Unidades em estoque</div><div class="v num">${n.unid}</div><div class="s">${D.produtos.filter(p => p.estoque > 0).length} produtos · ${n.esgot} esgotado${n.esgot === 1 ? '' : 's'}</div></div>
+        <div class="kpi"><div class="l">Unidades em estoque</div><div class="v num">${n.unid}</div><div class="s">${[...es.porProd.values()].filter(x => x.mlz + x.inv > 0).length} produtos · ${n.esgot} esgotado${n.esgot === 1 ? '' : 's'}</div></div>
         <div class="kpi"><div class="l">Valor do estoque (venda)</div><div class="v num">${brl(n.valorEst)}</div><div class="s">${n.semPreco ? `${n.semPreco} sem preço cadastrado` : 'Pelo preço do site'}</div></div>
         <div class="kpi"><div class="l">Custo do estoque</div><div class="v num">${brl(es.mlz.custo + es.inv.custo)}</div><div class="s">MLZ + investidores</div></div>
         <div class="kpi"><div class="l">Potencial total</div><div class="v num">${brl(n.caixa + n.receber + n.valorEst)}</div><div class="s">Caixa + a receber + estoque</div></div>
