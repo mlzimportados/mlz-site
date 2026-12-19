@@ -463,12 +463,14 @@ function estoqueSplit() {
   const pega = (pid) => { let x = porProd.get(pid); if (!x) { x = { mlz: 0, inv: 0, nomes: [], custoInv: 0, porInv: new Map() }; porProd.set(pid, x); } return x; };
   for (const l of vistos.values()) {
     const p = pm.get(l.produto_id); if (!p) continue;
+    const invId = l.investidor_id || (l.compra && l.compra.investidor_id) || null;
+    if (invId) { const o = porInv.get(invId) || { nome: invNome(invId), unid: 0, comprado: 0, investido: 0 }; o.comprado += l.quantidade; o.investido += l.quantidade * (+l.custo_unit || 0); porInv.set(invId, o); }
     const livre = Math.max(0, l.quantidade - (vend.get(l.id) || 0)); if (!livre) continue;
-    const c = +l.custo_unit || 0, pr = precoProd(p), x = pega(p.id), invId = l.investidor_id || (l.compra && l.compra.investidor_id) || null;
+    const c = +l.custo_unit || 0, pr = precoProd(p), x = pega(p.id);
     if (invId) {
       inv.unid += livre; inv.venda += livre * pr; inv.custo += livre * c; x.inv += livre; x.custoInv += livre * c;
       x.porInv.set(invId, (x.porInv.get(invId) || 0) + livre);
-      const o = porInv.get(invId) || { nome: invNome(invId), unid: 0 }; o.unid += livre; porInv.set(invId, o);
+      porInv.get(invId).unid += livre;
     } else { mlz.unid += livre; mlz.venda += livre * pr; mlz.custo += livre * c; x.mlz += livre; }
   }
   // estoque sem lote (ex.: produto cadastrado direto, sem compra lançada)
@@ -478,7 +480,7 @@ function estoqueSplit() {
     const y = pega(p.id); y.mlz += extra; mlz.unid += extra; mlz.venda += extra * precoProd(p); mlz.custo += extra * (+p.custo || 0);
   }
   for (const x of porProd.values()) { if (x.mlz) mlz.prods++; if (x.inv) inv.prods++; x.nomes = [...x.porInv].map(([id, u]) => `${invNome(id)}: ${u}`); }
-  return { mlz, inv, porInv: [...porInv.values()], porProd };
+  return { mlz, inv, porInv: [...porInv.values()].filter(o => o.unid > 0), porInvTodos: [...porInv.values()], porProd };
 }
 const cliNome = (id) => (D.clientes.find(c => c.id === id) || {}).nome || 'Cliente';
 const cliObj = (id) => D.clientes.find(c => c.id === id) || {};
@@ -549,7 +551,7 @@ function vResumo() {
           <div class="s">${es.mlz.prods} produto${es.mlz.prods === 1 ? '' : 's'} comprados pela própria loja</div></div>
         <div class="ebox"><div class="eh"><span class="dot" style="background:#6aa8ff"></span>Estoque dos investidores</div>
           <div class="erow"><div><small>Unidades</small><b class="num">${es.inv.unid}</b></div><div><small>Valor de venda</small><b class="num">${brl(es.inv.venda)}</b></div><div><small>Custo</small><b class="num">${brl(es.inv.custo)}</b></div></div>
-          <div class="s">${es.porInv.length ? es.porInv.map(o => `${esc(o.nome)}: ${o.unid} un.`).join(' · ') : 'Nenhum produto de investidor em estoque'}</div></div>
+          <div class="s">${es.porInvTodos.length ? es.porInvTodos.map(o => `${esc(o.nome)}: comprou ${o.comprado} un. (${brl(o.investido)}) · vendidas ${o.comprado - o.unid} · ${o.unid} em estoque`).join('<br>') : 'Nenhum produto de investidor em estoque'}</div></div>
       </div>
     </div>
     <div class="sec"><h3><svg class="i"><use href="#i-clock"/></svg>Atrasadas e vencendo em 7 dias</h3>
