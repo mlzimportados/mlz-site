@@ -7,6 +7,7 @@
   const links = [
     ['Início', naHome ? '#' : 'index.html', 'index', '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'],
     ['Coleção', h('#colecao'), '', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
+    ['Relógios', h('#relogios'), '', '<circle cx="12" cy="12" r="5"/><path d="M12 10v2l1.2 1.2"/><path d="M9 7.5 9.7 3h4.6l.7 4.5M9 16.5l.7 4.5h4.6l.7-4.5"/>'],
     ['Aromas', h('#aromas'), '', '<path d="M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z"/>'],
     ['Minha sacola', h('#sacola'), '', '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>'],
     ['Minha conta', 'conta.html', 'conta', '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],

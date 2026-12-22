@@ -138,6 +138,12 @@ section.blk{padding:76px 0 0}
 .encbox b{display:block;font-size:16px;color:var(--gold-hi);margin-bottom:4px;font-weight:500}
 .encbox p{font-size:14px;color:var(--muted);line-height:1.55}
 .pp s{color:var(--faint);font-size:12.5px;margin-right:6px;font-weight:400}
+.cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin-bottom:16px;padding-bottom:2px}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:none;height:44px;padding:0 20px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-size:14px;color:var(--muted);transition:.2s;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.cats button:hover{color:var(--txt);border-color:rgba(217,178,76,.4)}
+.cats button.on{color:var(--gold-hi);border-color:var(--gold);background:rgba(217,178,76,.08)}
+.cats small{font-size:11px;opacity:.7}
 .generos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
 .generos button{height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--line);font-size:13.5px;color:var(--muted);transition:.2s;display:inline-flex;align-items:center;gap:7px}
 .generos button:hover{color:var(--txt);border-color:rgba(217,178,76,.4)}
@@ -318,7 +324,7 @@ footer{margin-top:64px;padding:0 0 22px}
 <header>
   <div class="wrap">
     <a href="#" class="logo"><img src="img/logo_mlz_company.png" alt="MLZ Company"></a>
-    <nav><a href="#colecao">Coleção</a><a href="#aromas">Aromas</a><a href="revenda.html">Revenda</a></nav>
+    <nav><a href="#colecao">Coleção</a><a href="#relogios" id="navRelogios" hidden>Relógios</a><a href="#aromas">Aromas</a><a href="revenda.html">Revenda</a></nav>
     <a class="hbtn" id="hWa" target="_blank" rel="noopener" href="#"><svg class="i"><use href="#i-wa"/></svg>Fale com a gente</a>
     <a class="hconta" id="hConta" href="conta.html" aria-label="Minha conta" title="Minha conta"><svg class="i"><use href="#i-user"/></svg></a>
   </div>
@@ -353,6 +359,7 @@ footer{margin-top:64px;padding:0 0 22px}
   <section class="blk" id="colecao">
     <div class="shead"><div><div class="eyebrow" id="colEyebrow">Coleção</div><h2 id="colTitulo">Todos os produtos</h2></div>
       <div class="toolbar"><span id="filtroAtivo"></span><label class="busca"><svg class="i"><use href="#i-busca"/></svg><input id="q" type="search" placeholder="Buscar" autocomplete="off"></label></div></div>
+    <div class="cats" id="cats"></div>
     <div class="generos" id="generos"></div>
     <div class="marcas" id="marcas"></div>
     <div id="grade"></div>
@@ -418,7 +425,7 @@ footer{margin-top:64px;padding:0 0 22px}
 <script src="js/api.js?v=20261216a"></script>
 <script>
 const api = criarApi({ conta: true });
-let CFG = {}, PRODS = [], famSel = '', marcaSel = '', genSel = '', spotIdx = 0, spotTimer;
+let CFG = {}, PRODS = [], CATS = [], famSel = '', marcaSel = '', genSel = '', catSel = '', spotIdx = 0, spotTimer;
 
 // família olfativa (ou estilo de outros produtos): cor + frase
 const FAMILIAS = {
@@ -511,7 +518,7 @@ function montarAromas() {
 }
 document.getElementById('aromaGrid').addEventListener('click', e => {
   const b = e.target.closest('.aroma'); if (!b) return;
-  famSel = famSel === b.dataset.f ? '' : b.dataset.f; montarAromas(); render();
+  famSel = famSel === b.dataset.f ? '' : b.dataset.f; if (famSel) catSel = ''; montarAromas(); render();
   document.getElementById('colecao').scrollIntoView({ behavior: 'smooth' });
 });
 
@@ -532,7 +539,13 @@ function cardProd(p) {
 function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const GEN = [['', 'Todos os produtos'], ['masculino', 'Masculinos'], ['feminino', 'Femininos'], ['unissex', 'Unissex']];
-  const base0 = PRODS.filter(p => !p.oculto && (!famSel || (p.familia === famSel && !esgotado(p))) && (!q || (nomeCompleto(p) + ' ' + (p.familia || '') + ' ' + (p.descricao || '')).toLowerCase().includes(q)));
+  // seções (categorias): só aparecem as que têm produto à mostra
+  const vis = PRODS.filter(p => !p.oculto), cc = {}; vis.forEach(p => { if (p.categoria_id) cc[p.categoria_id] = (cc[p.categoria_id] || 0) + 1; });
+  const catsVis = CATS.filter(c => cc[c.id]);
+  if (catSel && !cc[catSel]) catSel = '';
+  document.getElementById('cats').innerHTML = catsVis.length > 1 ? `<button class="${catSel ? '' : 'on'}" data-c="">Tudo<small>${vis.length}</small></button>` +
+    catsVis.map(c => `<button class="${+catSel === c.id ? 'on' : ''}" data-c="${c.id}">${esc(c.nome)}<small>${cc[c.id]}</small></button>`).join('') : '';
+  const base0 = PRODS.filter(p => !p.oculto && (!catSel || p.categoria_id === +catSel) && (!famSel || (p.familia === famSel && !esgotado(p))) && (!q || (nomeCompleto(p) + ' ' + (p.familia || '') + ' ' + (p.descricao || '')).toLowerCase().includes(q)));
   const cg = { '': base0.length }; base0.forEach(p => { if (p.genero) cg[p.genero] = (cg[p.genero] || 0) + 1; });
   document.getElementById('generos').innerHTML = GEN.filter(([k]) => !k || cg[k]).map(([k, l]) => `<button class="${genSel === k ? 'on' : ''}" data-g="${k}">${k ? l : 'Todos'}<small>${cg[k] || 0}</small></button>`).join('');
   const base = base0.filter(p => !genSel || p.genero === genSel);
@@ -544,7 +557,8 @@ function render() {
     todasMarcas.filter(m => cont[m]).map(m => `<button class="${marcaSel === m ? 'on' : ''}" data-m="${esc(m)}">${esc(m)}<small>${cont[m]}</small></button>`).join('');
   const lista = base.filter(p => !marcaSel || marcaBase(p.marca) === marcaSel);
   document.getElementById('colEyebrow').textContent = famSel ? 'Família ' + famSel.toLowerCase() : 'Coleção';
-  document.getElementById('colTitulo').textContent = famSel ? ((FAMILIAS[famSel] || {}).d || famSel) : (marcaSel || (genSel ? GEN.find(g => g[0] === genSel)[1] : 'Todos os produtos'));
+  const catNome = catSel ? ((CATS.find(c => c.id === +catSel) || {}).nome || '') : '';
+  document.getElementById('colTitulo').textContent = famSel ? ((FAMILIAS[famSel] || {}).d || famSel) : (marcaSel || (genSel ? GEN.find(g => g[0] === genSel)[1] + (catNome ? ' · ' + catNome : '') : (catNome || 'Todos os produtos')));
   document.getElementById('filtroAtivo').innerHTML = famSel ? `<button class="filtro" id="limpaFam">${esc(famSel)} <svg class="i"><use href="#i-x"/></svg></button>` : '';
   if (!lista.length) { document.getElementById('grade').innerHTML = '<div class="grade"><div class="vazio">Nada encontrado. Chame a gente que procuramos para você.</div></div>'; return; }
   const grupos = todasMarcas.map(m => [m, lista.filter(p => marcaBase(p.marca) === m)]).filter(([, ps]) => ps.length);
@@ -552,6 +566,11 @@ function render() {
       <div class="ghead"><h3>${esc(m)}</h3><span>${ps.length} ${ps.length === 1 ? 'produto' : 'produtos'}</span></div>
       <div class="grade">${[...ps].sort((a, b) => esgotado(a) - esgotado(b)).map(cardProd).join('')}</div></div>`).join('');
 }
+document.getElementById('cats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; catSel = b.dataset.c; marcaSel = ''; genSel = ''; if (catSel && famSel) { famSel = ''; montarAromas(); } render(); });
+const catRelogios = () => (CATS.find(c => /rel[oó]gio/i.test(c.nome)) || {}).id;
+function abrirRelogios() { const id = catRelogios(); if (!id) return; catSel = String(id); famSel = ''; marcaSel = ''; genSel = ''; montarAromas(); render(); document.getElementById('colecao').scrollIntoView({ behavior: 'smooth' }); }
+document.getElementById('navRelogios').addEventListener('click', e => { e.preventDefault(); abrirRelogios(); });
+addEventListener('hashchange', () => { if (location.hash === '#relogios') abrirRelogios(); });
 document.getElementById('generos').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; genSel = b.dataset.g; marcaSel = ''; render(); });
 document.getElementById('marcas').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; marcaSel = b.dataset.m; render(); });
 document.getElementById('grade').addEventListener('click', e => { const c = e.target.closest('.prod'); if (c) abrir(+c.dataset.id); });
@@ -585,7 +604,7 @@ function abrir(id) {
       <div class="pb">${esc(p.marca || '')}</div>
       <div class="pn">${esc(p.nome)}</div>
       ${p.familia ? `<span class="fam" style="--c:${corFam(p.familia)}">${esc(p.familia)}${FAMILIAS[p.familia] ? ' · ' + esc(FAMILIAS[p.familia].d.toLowerCase()) : ''}</span>` : (p.tipo ? `<span class="fam">${esc(p.tipo)}</span>` : '')}
-      ${enc ? `<div class="encbox"><b>Esgotado no momento, fazemos encomenda</b><p>Trazemos este perfume para você. Fale com a gente para saber o prazo de chegada${precoVisivel(p) ? '' : ' e o valor'}.</p></div>${precoVisivel(p) && f ? `<div class="sprice"><span class="por">${brl(f)}</span>${temPromo(p) ? `<s>${brl(p.preco)}</s>` : ''}</div>` : ''}` : `
+      ${enc ? `<div class="encbox"><b>Esgotado no momento, fazemos encomenda</b><p>Trazemos este produto para você. Fale com a gente para saber o prazo de chegada${precoVisivel(p) ? '' : ' e o valor'}.</p></div>${precoVisivel(p) && f ? `<div class="sprice"><span class="por">${brl(f)}</span>${temPromo(p) ? `<s>${brl(p.preco)}</s>` : ''}</div>` : ''}` : `
       <div class="sprice">${f ? `<span class="por">${brl(f)}</span>${temPromo(p) ? `<s>${brl(p.preco)}</s>` : ''}` : ''}</div>
       ${f && pixDesc() ? `<div class="spix"><b>${brl(noPix(f))}</b> no Pix <span>${String(pixDesc()).replace('.', ',')}% off</span></div>` : ''}${f && max > 1 ? `<div class="parc">ou em até <b>${max}x de ${brl(f / max)} sem juros</b> no cartão</div>${max < 12 ? `<div class="parc2">ou até 12x com acréscimo</div>` : ''}` : ''}`}
       ${niveis.length ? `<div class="piramide">${niveis.map(([k, l]) => `<div class="nivel"><div class="nl">Notas de ${l}</div><div class="notas">${n[k].map(x => `<span>${esc(x)}</span>`).join('')}</div></div>`).join('')}</div>` : ''}
@@ -862,10 +881,13 @@ document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
 (async () => {
   try {
-    [CFG, PRODS] = await Promise.all([api.config(), api.produtosPublicos()]);
+    [CFG, PRODS, CATS] = await Promise.all([api.config(), api.produtosPublicos(), api.categorias().catch(() => [])]);
+    const idRel = (CATS.find(c => /rel[oó]gio/i.test(c.nome)) || {}).id;
+    if (idRel && PRODS.some(p => !p.oculto && p.categoria_id === idRel)) document.getElementById('navRelogios').hidden = false;
     limparSacola();
     contatos(); montarSpot(); montarAromas(); render();
     const m = location.hash.match(/^#p(\d+)$/); if (m) abrir(+m[1]);
+    if (location.hash === '#relogios') abrirRelogios();
     await carregarConta();
     let reabrir = false; try { reabrir = !!sessionStorage.getItem('mlz_abrir_sacola'); sessionStorage.removeItem('mlz_abrir_sacola'); } catch (_) {}
     if (reabrir && SACOLA.length) abrirSacola();
@@ -876,6 +898,6 @@ document.querySelectorAll('.reveal').forEach(el => io.observe(el));
   }
 })();
 </script>
-<script src="js/menu.js" defer></script>
+<script src="js/menu.js?v=20261216r" defer></script>
 </body>
 </html>
