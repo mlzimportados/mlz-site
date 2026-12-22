@@ -367,7 +367,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261216a"></script>
+<script src="js/api.js?v=20261222a"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -480,6 +480,66 @@ function estoqueSplit() {
   for (const x of porProd.values()) { if (x.mlz) mlz.prods++; if (x.inv) inv.prods++; x.nomes = [...x.porInv].map(([id, u]) => `${invNome(id)}: ${u}`); }
   return { mlz, inv, porInv: [...porInv.values()], porProd };
 }
+// ---------- NA CONTA (dinheiro no banco agora, separado MLZ x investidores) ----------
+// entra: parcelas já pagas (à vista = parcela única paga) − taxa da venda; aportes dos investidores; entradas/acertos lançados.
+// sai: compras (custo de cada lote, com frete rateado); pagamentos aos investidores; saídas lançadas.
+// dinheiro de cada venda: produto de investidor = custo do lote + parte dele no lucro; o resto (e a taxa) é da MLZ.
+function contaBanco() {
+  const pctInv = new Map((D.investidores || []).map(i => [i.id, +i.percentual || 0]));
+  const z = () => ({ recebido: 0, taxas: 0, receber: 0, atrasado: 0, compras: 0, aportes: 0, repasses: 0, mov: 0 });
+  const M = z(), I = z(), porInv = new Map();
+  const pI = (id) => { let o = porInv.get(id); if (!o) { o = { nome: ((D.investidores || []).find(x => x.id === id) || {}).nome || 'Investidor', ...z() }; porInv.set(id, o); } return o; };
+  const hoje = hojeISO();
+  for (const v of D.vendas) {
+    const tot = v.parcelas.reduce((s, p) => s + +p.valor, 0) || +v.total || 0; if (!tot) continue;
+    const pago = v.parcelas.filter(p => p.pago_em).reduce((s, p) => s + +p.valor, 0);
+    const atras = v.parcelas.filter(p => !p.pago_em && p.vencimento < hoje).reduce((s, p) => s + +p.valor, 0);
+    const fp = pago / tot, fr = 1 - fp, fa = atras / tot, tx = +v.taxa || 0;
+    const quitada = v.parcelas.length && v.parcelas.every(p => p.pago_em);
+    let inv = 0;
+    for (const i of v.venda_itens) if (i.investidor_id) {
+      const val = i.quantidade * +i.preco_unit, c = i.quantidade * (+i.custo_unit || 0);
+      const deles = c + (val - c) * (+(i.percentual ?? pctInv.get(i.investidor_id) ?? 0)) / 100;
+      inv += deles; const o = pI(i.investidor_id); o.recebido += deles * fp; o.receber += deles * fr; o.atrasado += deles * fa;
+    }
+    const sItens = v.venda_itens.reduce((s, i) => s + i.quantidade * +i.preco_unit, 0) || tot, k = tot / sItens;
+    inv *= k; // se a venda tiver valor diferente da soma dos itens, ajusta na mesma proporção
+    I.recebido += inv * fp; I.receber += inv * fr; I.atrasado += inv * fa;
+    M.recebido += (tot - inv) * fp; M.receber += (tot - inv) * fr; M.atrasado += (tot - inv) * fa;
+    // taxa de cartão/plataforma: sai quando o dinheiro cai (cartão vem inteiro de uma vez)
+    M.taxas += quitada ? tx : tx * fp;
+  }
+  for (const c of (D.compras || [])) for (const l of (c.lotes || [])) {
+    const val = l.quantidade * (+l.custo_unit || 0), id = l.investidor_id || c.investidor_id;
+    if (id) { I.compras += val; pI(id).compras += val; } else M.compras += val;
+  }
+  for (const inv of (D.investidores || [])) {
+    const ap = inv.aportes.reduce((s, a) => s + +a.valor, 0), rp = inv.repasses.reduce((s, a) => s + +a.valor, 0);
+    I.aportes += ap; I.repasses += rp; const o = pI(inv.id); o.aportes += ap; o.repasses += rp;
+  }
+  for (const m of (D.caixaMov || [])) M.mov += +m.valor;
+  for (const x of [M, I, ...porInv.values()]) { x.saldo = x.recebido - x.taxas - x.compras + x.aportes - x.repasses + x.mov; x.final = x.saldo + x.receber; }
+  return { M, I, porInv: [...porInv.values()], total: M.saldo + I.saldo, final: M.final + I.final, receber: M.receber + I.receber };
+}
+// lançamento avulso na conta da MLZ (aporte dos sócios, despesa, retirada) ou acerto com o saldo do banco
+function formCaixa(tipo) {
+  const ac = tipo === 'acerto', cb = contaBanco();
+  abrirModal(`<h3>${ac ? 'Conferir com o banco' : 'Entrada ou saída avulsa'}</h3><form id="fcx" class="form">
+    ${ac ? `<div class="hint" style="margin:0">O painel calcula <b style="color:var(--gold-hi)">${brl(cb.total)}</b> na conta. Digite o saldo que aparece no app do banco agora: a diferença vira um lançamento de acerto e, daqui para frente, o valor segue sozinho.</div>
+    <label class="f">Saldo no banco agora<input class="in num" name="valor" inputmode="decimal" required placeholder="0,00"></label>`
+    : `<div class="grid2"><label class="f">Tipo<select class="in" name="sinal"><option value="1">Entrada (ex.: dinheiro dos sócios)</option><option value="-1">Saída (ex.: despesa, retirada)</option></select></label>
+    <label class="f">Valor<input class="in num" name="valor" inputmode="decimal" required placeholder="0,00"></label></div>
+    <label class="f">Descrição<input class="in" name="descricao" placeholder="Ex.: dinheiro dos sócios para a primeira compra"></label>`}
+    <label class="f">Data<input class="in" type="date" name="data" value="${hojeISO()}"></label>
+    <div class="mfoot"><button type="button" class="btn line" data-fechar>Cancelar</button><button class="btn gold">Salvar</button></div></form>`);
+  $('#fcx').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const raw = String(f.valor || '').trim(), neg = /^-/.test(raw), v = num(raw.replace(/^-/, '')) * (neg ? -1 : 1);
+    let valor, descricao;
+    if (ac) { valor = r2(v - cb.total); descricao = `Acerto com o banco (saldo ${brl(v)})`; if (Math.abs(valor) < 0.005) { fecharModal(); return toast('Bate certinho com o banco!'); } }
+    else { if (!(v > 0)) return toast('Informe o valor'); valor = r2(v * +f.sinal); descricao = f.descricao.trim() || null; }
+    await tentar(() => api.salvarCaixaMov({ data: f.data, valor, descricao }), ac ? `Acerto de ${valor < 0 ? '− ' + brl(-valor) : brl(valor)} lançado` : 'Lançamento salvo'); fecharModal(); await carregar();
+  };
+}
 const cliNome = (id) => (D.clientes.find(c => c.id === id) || {}).nome || 'Cliente';
 const cliObj = (id) => D.clientes.find(c => c.id === id) || {};
 
@@ -488,7 +548,7 @@ function vResumo() {
   const PER = [['1d', '1 dia', 0], ['7d', '7 dias', 6], ['1m', '1 mês', 29], ['3m', '3 meses', 89], ['6m', '6 meses', 179], ['1a', '1 ano', 364], ['tudo', 'Tudo', null]];
   const per = PER.find(x => x[0] === UI.per) || PER[6];
   const ini = per[2] === null ? '' : new Date(Date.now() - per[2] * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const n = numeros(ini), nT = ini ? numeros('') : n, es = estoqueSplit();
+  const n = numeros(ini), nT = ini ? numeros('') : n, es = estoqueSplit(), cb = contaBanco();
   const perTxt = ini ? (per[2] === 0 ? 'hoje' : `de ${dataBR(ini)} até hoje`) : 'desde o início';
   const tot = n.caixa + n.receber;
   const pct = (x) => tot ? (x / tot * 100) : 0;
@@ -510,6 +570,27 @@ function vResumo() {
       <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted)"><span>Recebido x a receber</span><span class="num">${tot ? Math.round(pct(n.caixa)) : 0}% recebido</span></div>
       <div class="barra"><i style="width:${pct(n.caixa)}%;background:var(--ok)"></i><i style="width:${pct(n.receber - n.atrasado)}%;background:var(--gold)"></i><i style="width:${pct(n.atrasado)}%;background:var(--bad)"></i></div>
       <div class="leg"><span style="--c:var(--ok)">Recebido</span><span style="--c:var(--gold)">A receber em dia</span><span style="--c:var(--bad)">Atrasado</span></div>
+    </div>
+    <div class="sec"><h3><svg class="i"><use href="#i-wallet"/></svg>Na conta</h3>
+      <div class="hint" style="margin:-4px 2px 10px">Dinheiro que deve estar no banco agora (não segue o período): tudo que já foi recebido, menos taxas, compras e pagamentos aos investidores. Parcelado sem cartão que ainda não foi pago fica em “a receber”.</div>
+      <div class="kpis">
+        <div class="kpi caixa"><div class="l"><svg class="i"><use href="#i-wallet"/></svg>Na conta</div><div class="v num"${cb.total < 0 ? ' style="color:var(--bad)"' : ''}>${brl(cb.total)}</div><div class="s">MLZ + dinheiro dos investidores</div></div>
+        <div class="kpi"><div class="l">Da MLZ</div><div class="v num">${brl(cb.M.saldo)}</div><div class="s">Parte da loja no saldo</div></div>
+        <div class="kpi"><div class="l">Dos investidores</div><div class="v num" style="color:#6aa8ff">${brl(cb.I.saldo)}</div><div class="s">Dinheiro deles ainda na conta</div></div>
+        <div class="kpi receber"><div class="l"><svg class="i"><use href="#i-clock"/></svg>Depois de receber tudo</div><div class="v num">${brl(cb.final)}</div><div class="s">Na conta + ${brl(cb.receber)} a receber</div></div>
+      </div>
+      <div class="esplit">
+        ${[['MLZ', cb.M, 'var(--gold)', 'Entradas e acertos'], ['Investidores', cb.I, '#6aa8ff', '']].map(([t, x, cor, movTxt]) => `<div class="ebox"><div class="eh"><span class="dot" style="background:${cor}"></span>Conta ${t === 'MLZ' ? 'da MLZ' : 'dos investidores'}</div>
+          <div class="erow"><div><small>Recebido</small><b class="num" style="color:var(--ok)">${brl(x.recebido)}</b></div><div><small>Taxas</small><b class="num">− ${brl(x.taxas)}</b></div><div><small>Compras</small><b class="num">− ${brl(x.compras)}</b></div></div>
+          <div class="erow" style="margin-top:12px">${t === 'MLZ' ? `<div><small>${movTxt}</small><b class="num">${x.mov < 0 ? '− ' + brl(-x.mov) : brl(x.mov)}</b></div><div><small>Na conta</small><b class="num" style="color:${x.saldo < 0 ? 'var(--bad)' : 'var(--ok)'}">${brl(x.saldo)}</b></div>` : `<div><small>Aportes</small><b class="num">${brl(x.aportes)}</b></div><div><small>Pago a eles</small><b class="num">− ${brl(x.repasses)}</b></div>`}<div><small>A receber</small><b class="num" style="color:var(--gold-hi)">${brl(x.receber)}</b></div></div>
+          ${t === 'MLZ' ? '' : `<div class="erow" style="margin-top:12px"><div><small>Na conta</small><b class="num" style="color:${x.saldo < 0 ? 'var(--bad)' : 'var(--ok)'}">${brl(x.saldo)}</b></div><div><small>Atrasado</small><b class="num">${brl(x.atrasado)}</b></div><div><small>Depois de receber</small><b class="num">${brl(x.final)}</b></div></div>`}
+          <div class="s">${t === 'MLZ' ? `Atrasado: ${brl(x.atrasado)} · depois de receber tudo: ${brl(x.final)}` : (cb.porInv.length ? cb.porInv.map(o => `${esc(o.nome)}: ${brl(o.saldo)} na conta · ${brl(o.receber)} a receber`).join(' · ') : 'Nenhum investidor')}</div></div>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn sm gold" data-acerto><svg class="i"><use href="#i-check"/></svg>Conferir com o banco</button>
+        <button class="btn sm line" data-movcx><svg class="i"><use href="#i-plus"/></svg>Entrada ou saída avulsa</button>
+      </div>
+      ${(D.caixaMov || []).length ? `<div style="margin-top:10px">${D.caixaMov.slice(0, 8).map(m => `<div class="linha"><div class="gr"><div class="n">${esc(m.descricao || (+m.valor >= 0 ? 'Entrada' : 'Saída'))}</div><div class="m">${dataBR(m.data)}</div></div><b class="num" style="color:${+m.valor < 0 ? 'var(--bad)' : 'var(--ok)'}">${+m.valor < 0 ? '− ' + brl(-m.valor) : brl(m.valor)}</b><button class="btn sm line" data-delmov="${m.id}">Excluir</button></div>`).join('')}</div>` : ''}
     </div>
     <div class="sec"><h3><svg class="i"><use href="#i-trend"/></svg>Resultado das vendas</h3>
       <div class="esplit" style="margin-top:0">
@@ -562,7 +643,7 @@ function vResumo() {
         </div>`).join('') : '<div class="vazio">Nada atrasado nem vencendo nos próximos 7 dias.</div>'}
     </div>`;
 }
-$('#v-resumo').addEventListener('click', async (e) => { if (e.target.closest('[data-irr]')) return irPara('nova'); const pb = e.target.closest('[data-per]'); if (pb) { UI.per = pb.dataset.per; try { localStorage.setItem('mlz_per', UI.per); } catch (_) {} return vResumo(); } const b = e.target.closest('[data-pagar]'); if (b) await alternarParcela(+b.dataset.pagar); });
+$('#v-resumo').addEventListener('click', async (e) => { if (e.target.closest('[data-irr]')) return irPara('nova'); if (e.target.closest('[data-acerto]')) return formCaixa('acerto'); if (e.target.closest('[data-movcx]')) return formCaixa('mov'); const dm = e.target.closest('[data-delmov]'); if (dm) { if (!confirm('Excluir este lançamento?')) return; await tentar(() => api.excluirCaixaMov(+dm.dataset.delmov), 'Lançamento excluído'); return carregar(); } const pb = e.target.closest('[data-per]'); if (pb) { UI.per = pb.dataset.per; try { localStorage.setItem('mlz_per', UI.per); } catch (_) {} return vResumo(); } const b = e.target.closest('[data-pagar]'); if (b) await alternarParcela(+b.dataset.pagar); });
 
 // ---------- VENDAS por cliente ----------
 async function alternarParcela(id) {
@@ -1911,8 +1992,8 @@ $('#btSairLado').onclick = async () => { await api.sair(); location.reload(); };
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) irPara(b.dataset.tab); });
 
 async function carregar() {
-  const [produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos] = await Promise.all([api.produtos(), api.clientes(), api.vendas(), api.categorias(), api.config(), api.investidores(), api.pedidos().catch(() => []), api.indicadores().catch(() => []), api.indicacoes().catch(() => []), api.compras().catch(() => []), api.fechamentos().catch(() => [])]);
-  Object.assign(D, { produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos });
+  const [produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov] = await Promise.all([api.produtos(), api.clientes(), api.vendas(), api.categorias(), api.config(), api.investidores(), api.pedidos().catch(() => []), api.indicadores().catch(() => []), api.indicacoes().catch(() => []), api.compras().catch(() => []), api.fechamentos().catch(() => []), api.caixaMov().catch(() => [])]);
+  Object.assign(D, { produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov });
   renderTudo(); contarEntregas();
 }
 
