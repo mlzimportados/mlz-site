@@ -339,6 +339,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
       <button data-tab="estoque"><svg class="i"><use href="#i-box"/></svg>Estoque</button>
       <button data-tab="invest"><svg class="i"><use href="#i-trend"/></svg>Investidores</button>
       <button data-tab="compras"><svg class="i"><use href="#i-wallet"/></svg>Compras</button>
+      <button data-tab="conta"><svg class="i"><use href="#i-wallet"/></svg>Na conta</button>
       <!-- Aba Revendedores desligada em 2026-12-16 a pedido (dados continuam no banco). Para religar, volte esta linha:
       <button data-tab="revend"><svg class="i"><use href="#i-tag"/></svg>Revendedores</button>
       -->
@@ -358,6 +359,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
     <div id="v-estoque" class="hide"></div>
     <div id="v-invest" class="hide"></div>
     <div id="v-compras" class="hide"></div>
+    <div id="v-conta" class="hide"></div>
     <div id="v-revend" class="hide"></div>
     <div id="v-ajustes" class="hide"></div>
   </main>
@@ -488,7 +490,7 @@ function contaBanco() {
   const pctInv = new Map((D.investidores || []).map(i => [i.id, +i.percentual || 0]));
   const z = () => ({ recebido: 0, taxas: 0, receber: 0, atrasado: 0, compras: 0, aportes: 0, repasses: 0, mov: 0 });
   const M = z(), I = z(), porInv = new Map();
-  const pI = (id) => { let o = porInv.get(id); if (!o) { o = { nome: ((D.investidores || []).find(x => x.id === id) || {}).nome || 'Investidor', ...z() }; porInv.set(id, o); } return o; };
+  const pI = (id) => { let o = porInv.get(id); if (!o) { o = { id, nome: ((D.investidores || []).find(x => x.id === id) || {}).nome || 'Investidor', ...z() }; porInv.set(id, o); } return o; };
   const hoje = hojeISO();
   for (const v of D.vendas) {
     const tot = v.parcelas.reduce((s, p) => s + +p.valor, 0) || +v.total || 0; if (!tot) continue;
@@ -521,6 +523,58 @@ function contaBanco() {
   for (const x of [M, I, ...porInv.values()]) { x.saldo = x.recebido - x.taxas - x.compras + x.aportes - x.repasses + x.mov; x.final = x.saldo + x.receber; }
   return { M, I, porInv: [...porInv.values()], total: M.saldo + I.saldo, final: M.final + I.final, receber: M.receber + I.receber };
 }
+// ---------- NA CONTA (página própria) ----------
+function vConta() {
+  const cb = contaBanco(), M = cb.M, I = cb.I;
+  const sv = (v) => v < 0 ? '− ' + brl(-v) : brl(v);
+  const linha = (rot, sub, v, cor) => `<div class="linha"><div class="gr"><div class="n">${rot}</div>${sub ? `<div class="m">${sub}</div>` : ''}</div><b class="num" style="color:${cor || (v < 0 ? 'var(--bad)' : 'var(--ok)')}">${v < 0 ? '− ' + brl(-v) : '+ ' + brl(v)}</b></div>`;
+  const tot = (rot, v) => `<div class="linha" style="border-top:1px solid var(--line);margin-top:4px"><div class="gr"><div class="n"><b>${rot}</b></div></div><b class="num" style="font-size:18px;color:${v < 0 ? 'var(--bad)' : 'var(--gold-hi)'}">${brl(v)}</b></div>`;
+  const dono = (c, l) => l.investidor_id || c.investidor_id || null;
+  const comprasDe = (id) => (D.compras || []).map(c => ({ c, v: (c.lotes || []).filter(l => dono(c, l) === id).reduce((s, l) => s + l.quantidade * (+l.custo_unit || 0), 0) })).filter(x => x.v > 0).sort((a, b) => a.c.data.localeCompare(b.c.data));
+  const movs = [...(D.caixaMov || [])].sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id);
+  const invs = (D.investidores || []);
+  $('#v-conta').innerHTML = `
+    <div class="ph"><div><h2 class="t">Na conta</h2><div class="sub">Quanto deve ter no banco agora · ${dataBR(hojeISO())}</div></div></div>
+    <div class="kpis">
+      <div class="kpi caixa"><div class="l"><svg class="i"><use href="#i-wallet"/></svg>Na conta hoje</div><div class="v num"${cb.total < 0 ? ' style="color:var(--bad)"' : ''}>${brl(cb.total)}</div><div class="s">MLZ + investidores</div></div>
+      <div class="kpi"><div class="l">Da MLZ</div><div class="v num">${brl(M.saldo)}</div><div class="s">Dinheiro da loja</div></div>
+      <div class="kpi"><div class="l">Dos investidores</div><div class="v num" style="color:#6aa8ff">${brl(I.saldo)}</div><div class="s">Dinheiro deles ainda sem uso</div></div>
+      <div class="kpi receber"><div class="l"><svg class="i"><use href="#i-clock"/></svg>Depois de receber tudo</div><div class="v num">${brl(cb.final)}</div><div class="s">Na conta + ${brl(cb.receber)} a receber</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn sm gold" data-acerto><svg class="i"><use href="#i-check"/></svg>Conferir com o banco</button>
+      <button class="btn sm line" data-movcx><svg class="i"><use href="#i-plus"/></svg>Entrada ou saída avulsa</button>
+    </div>
+    <div class="hint" style="margin:10px 2px 0">Conta: dinheiro que entrou (aportes e vendas já recebidas) menos o que saiu (taxas de cartão, compras e pagamentos aos investidores). Parcelado sem cartão que ainda não foi pago fica em “a receber”. Se o banco mostrar outro valor, use “Conferir com o banco”.</div>
+    <div class="esplit">
+      <div class="ebox"><div class="eh"><span class="dot" style="background:var(--gold)"></span>Conta da MLZ</div>
+        ${movs.filter(m => +m.valor > 0).map(m => linha(esc(m.descricao || 'Entrada'), dataBR(m.data), +m.valor)).join('')}
+        ${linha('Vendas já recebidas', 'À vista + parcelas pagas (parte da MLZ)', M.recebido)}
+        ${M.taxas ? linha('Taxas de cartão', 'Descontadas pela maquininha/plataforma', -M.taxas) : ''}
+        ${comprasDe(null).map(x => linha('Compra: ' + esc(x.c.descricao || 'Compra #' + x.c.id), dataBR(x.c.data), -x.v)).join('')}
+        ${movs.filter(m => +m.valor < 0).map(m => linha(esc(m.descricao || 'Saída'), dataBR(m.data), +m.valor)).join('')}
+        ${tot('Na conta da MLZ', M.saldo)}
+        <div class="s" style="margin-top:8px">A receber: <b class="num" style="color:var(--gold-hi)">${brl(M.receber)}</b>${M.atrasado ? ` (${brl(M.atrasado)} atrasado)` : ''} · depois de receber tudo: <b class="num">${brl(M.final)}</b></div>
+      </div>
+      <div class="ebox"><div class="eh"><span class="dot" style="background:#6aa8ff"></span>Conta dos investidores</div>
+        ${invs.length ? invs.map(inv => { const o = cb.porInv.find(x => x.id === inv.id) || { recebido: 0, receber: 0, atrasado: 0, saldo: 0, final: 0 }; return `
+          <div class="m" style="margin:6px 0 2px;font-weight:600;color:var(--txt)">${esc(inv.nome)}</div>
+          ${inv.aportes.map(a => linha('Aporte', dataBR(a.data) + (a.obs ? ' · ' + esc(a.obs) : ''), +a.valor)).join('')}
+          ${comprasDe(inv.id).map(x => linha('Compra: ' + esc(x.c.descricao || 'Compra #' + x.c.id), dataBR(x.c.data), -x.v)).join('')}
+          ${o.recebido ? linha('Vendas já recebidas', 'Custo + parte dela no lucro', o.recebido) : ''}
+          ${inv.repasses.map(r => linha('Pago a ' + esc(inv.nome), dataBR(r.data) + (r.obs ? ' · ' + esc(r.obs) : ''), -r.valor)).join('')}
+          ${tot('Na conta (' + esc(inv.nome) + ')', o.saldo)}
+          <div class="s" style="margin-top:8px">A receber: <b class="num" style="color:var(--gold-hi)">${brl(o.receber)}</b>${o.atrasado ? ` (${brl(o.atrasado)} atrasado)` : ''} · depois de receber tudo: <b class="num">${brl(o.final)}</b></div>`; }).join('<div style="height:10px"></div>') : '<div class="vazio">Nenhum investidor</div>'}
+      </div>
+    </div>
+    ${movs.length ? `<div class="sec"><h3>Lançamentos avulsos</h3>${movs.slice().reverse().map(m => `<div class="linha"><div class="gr"><div class="n">${esc(m.descricao || (+m.valor >= 0 ? 'Entrada' : 'Saída'))}</div><div class="m">${dataBR(m.data)}</div></div><b class="num" style="color:${+m.valor < 0 ? 'var(--bad)' : 'var(--ok)'}">${sv(+m.valor)}</b><button class="btn sm line" data-delmov="${m.id}">Excluir</button></div>`).join('')}</div>` : ''}`;
+}
+$('#v-conta').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-acerto]')) return formCaixa('acerto');
+  if (e.target.closest('[data-movcx]')) return formCaixa('mov');
+  const dm = e.target.closest('[data-delmov]');
+  if (dm) { if (!confirm('Excluir este lançamento?')) return; await tentar(() => api.excluirCaixaMov(+dm.dataset.delmov), 'Lançamento excluído'); return carregar(); }
+});
 // lançamento avulso na conta da MLZ (aporte dos sócios, despesa, retirada) ou acerto com o saldo do banco
 function formCaixa(tipo) {
   const ac = tipo === 'acerto', cb = contaBanco();
@@ -548,7 +602,7 @@ function vResumo() {
   const PER = [['1d', '1 dia', 0], ['7d', '7 dias', 6], ['1m', '1 mês', 29], ['3m', '3 meses', 89], ['6m', '6 meses', 179], ['1a', '1 ano', 364], ['tudo', 'Tudo', null]];
   const per = PER.find(x => x[0] === UI.per) || PER[6];
   const ini = per[2] === null ? '' : new Date(Date.now() - per[2] * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const n = numeros(ini), nT = ini ? numeros('') : n, es = estoqueSplit(), cb = contaBanco();
+  const n = numeros(ini), nT = ini ? numeros('') : n, es = estoqueSplit();
   const perTxt = ini ? (per[2] === 0 ? 'hoje' : `de ${dataBR(ini)} até hoje`) : 'desde o início';
   const tot = n.caixa + n.receber;
   const pct = (x) => tot ? (x / tot * 100) : 0;
@@ -570,27 +624,6 @@ function vResumo() {
       <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted)"><span>Recebido x a receber</span><span class="num">${tot ? Math.round(pct(n.caixa)) : 0}% recebido</span></div>
       <div class="barra"><i style="width:${pct(n.caixa)}%;background:var(--ok)"></i><i style="width:${pct(n.receber - n.atrasado)}%;background:var(--gold)"></i><i style="width:${pct(n.atrasado)}%;background:var(--bad)"></i></div>
       <div class="leg"><span style="--c:var(--ok)">Recebido</span><span style="--c:var(--gold)">A receber em dia</span><span style="--c:var(--bad)">Atrasado</span></div>
-    </div>
-    <div class="sec"><h3><svg class="i"><use href="#i-wallet"/></svg>Na conta</h3>
-      <div class="hint" style="margin:-4px 2px 10px">Dinheiro que deve estar no banco agora (não segue o período): tudo que já foi recebido, menos taxas, compras e pagamentos aos investidores. Parcelado sem cartão que ainda não foi pago fica em “a receber”.</div>
-      <div class="kpis">
-        <div class="kpi caixa"><div class="l"><svg class="i"><use href="#i-wallet"/></svg>Na conta</div><div class="v num"${cb.total < 0 ? ' style="color:var(--bad)"' : ''}>${brl(cb.total)}</div><div class="s">MLZ + dinheiro dos investidores</div></div>
-        <div class="kpi"><div class="l">Da MLZ</div><div class="v num">${brl(cb.M.saldo)}</div><div class="s">Parte da loja no saldo</div></div>
-        <div class="kpi"><div class="l">Dos investidores</div><div class="v num" style="color:#6aa8ff">${brl(cb.I.saldo)}</div><div class="s">Dinheiro deles ainda na conta</div></div>
-        <div class="kpi receber"><div class="l"><svg class="i"><use href="#i-clock"/></svg>Depois de receber tudo</div><div class="v num">${brl(cb.final)}</div><div class="s">Na conta + ${brl(cb.receber)} a receber</div></div>
-      </div>
-      <div class="esplit">
-        ${[['MLZ', cb.M, 'var(--gold)', 'Entradas e acertos'], ['Investidores', cb.I, '#6aa8ff', '']].map(([t, x, cor, movTxt]) => `<div class="ebox"><div class="eh"><span class="dot" style="background:${cor}"></span>Conta ${t === 'MLZ' ? 'da MLZ' : 'dos investidores'}</div>
-          <div class="erow"><div><small>Recebido</small><b class="num" style="color:var(--ok)">${brl(x.recebido)}</b></div><div><small>Taxas</small><b class="num">− ${brl(x.taxas)}</b></div><div><small>Compras</small><b class="num">− ${brl(x.compras)}</b></div></div>
-          <div class="erow" style="margin-top:12px">${t === 'MLZ' ? `<div><small>${movTxt}</small><b class="num">${x.mov < 0 ? '− ' + brl(-x.mov) : brl(x.mov)}</b></div><div><small>Na conta</small><b class="num" style="color:${x.saldo < 0 ? 'var(--bad)' : 'var(--ok)'}">${brl(x.saldo)}</b></div>` : `<div><small>Aportes</small><b class="num">${brl(x.aportes)}</b></div><div><small>Pago a eles</small><b class="num">− ${brl(x.repasses)}</b></div>`}<div><small>A receber</small><b class="num" style="color:var(--gold-hi)">${brl(x.receber)}</b></div></div>
-          ${t === 'MLZ' ? '' : `<div class="erow" style="margin-top:12px"><div><small>Na conta</small><b class="num" style="color:${x.saldo < 0 ? 'var(--bad)' : 'var(--ok)'}">${brl(x.saldo)}</b></div><div><small>Atrasado</small><b class="num">${brl(x.atrasado)}</b></div><div><small>Depois de receber</small><b class="num">${brl(x.final)}</b></div></div>`}
-          <div class="s">${t === 'MLZ' ? `Atrasado: ${brl(x.atrasado)} · depois de receber tudo: ${brl(x.final)}` : (cb.porInv.length ? cb.porInv.map(o => `${esc(o.nome)}: ${brl(o.saldo)} na conta · ${brl(o.receber)} a receber`).join(' · ') : 'Nenhum investidor')}</div></div>`).join('')}
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button class="btn sm gold" data-acerto><svg class="i"><use href="#i-check"/></svg>Conferir com o banco</button>
-        <button class="btn sm line" data-movcx><svg class="i"><use href="#i-plus"/></svg>Entrada ou saída avulsa</button>
-      </div>
-      ${(D.caixaMov || []).length ? `<div style="margin-top:10px">${D.caixaMov.slice(0, 8).map(m => `<div class="linha"><div class="gr"><div class="n">${esc(m.descricao || (+m.valor >= 0 ? 'Entrada' : 'Saída'))}</div><div class="m">${dataBR(m.data)}</div></div><b class="num" style="color:${+m.valor < 0 ? 'var(--bad)' : 'var(--ok)'}">${+m.valor < 0 ? '− ' + brl(-m.valor) : brl(m.valor)}</b><button class="btn sm line" data-delmov="${m.id}">Excluir</button></div>`).join('')}</div>` : ''}
     </div>
     <div class="sec"><h3><svg class="i"><use href="#i-trend"/></svg>Resultado das vendas</h3>
       <div class="esplit" style="margin-top:0">
@@ -643,7 +676,7 @@ function vResumo() {
         </div>`).join('') : '<div class="vazio">Nada atrasado nem vencendo nos próximos 7 dias.</div>'}
     </div>`;
 }
-$('#v-resumo').addEventListener('click', async (e) => { if (e.target.closest('[data-irr]')) return irPara('nova'); if (e.target.closest('[data-acerto]')) return formCaixa('acerto'); if (e.target.closest('[data-movcx]')) return formCaixa('mov'); const dm = e.target.closest('[data-delmov]'); if (dm) { if (!confirm('Excluir este lançamento?')) return; await tentar(() => api.excluirCaixaMov(+dm.dataset.delmov), 'Lançamento excluído'); return carregar(); } const pb = e.target.closest('[data-per]'); if (pb) { UI.per = pb.dataset.per; try { localStorage.setItem('mlz_per', UI.per); } catch (_) {} return vResumo(); } const b = e.target.closest('[data-pagar]'); if (b) await alternarParcela(+b.dataset.pagar); });
+$('#v-resumo').addEventListener('click', async (e) => { if (e.target.closest('[data-irr]')) return irPara('nova'); const pb = e.target.closest('[data-per]'); if (pb) { UI.per = pb.dataset.per; try { localStorage.setItem('mlz_per', UI.per); } catch (_) {} return vResumo(); } const b = e.target.closest('[data-pagar]'); if (b) await alternarParcela(+b.dataset.pagar); });
 
 // ---------- VENDAS por cliente ----------
 async function alternarParcela(id) {
@@ -1980,7 +2013,7 @@ $('#v-compras').addEventListener('click', async (e) => {
   }
 });
 
-const VIEWS = { resumo: vResumo, vendas: vVendas, entregas: vEntregas, nova: vNova, cad: vCad, estoque: vEstoque, invest: vInvest, compras: vCompras, revend: vRevend, ajustes: vAjustes };
+const VIEWS = { resumo: vResumo, vendas: vVendas, entregas: vEntregas, nova: vNova, cad: vCad, estoque: vEstoque, invest: vInvest, compras: vCompras, conta: vConta, revend: vRevend, ajustes: vAjustes };
 function irPara(tab) {
   UI.tab = tab;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
