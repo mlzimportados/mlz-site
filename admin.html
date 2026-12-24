@@ -375,7 +375,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261224h"></script>
+<script src="js/api.js?v=20261224i"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -398,11 +398,12 @@ const tagInv = (i) => { if (!i.investidor_id) return ''; const n = ((D.investido
 const nomeProd = (p) => [p.marca, p.nome].filter(Boolean).join(' ');
 // comissão de loja consignada: % sobre o valor cheio de cada produto da venda; sai antes da divisão do lucro com investidores
 const comPct = (v) => v && v.consignado_id ? +(v.comissao_pct ?? ((D.consignados || []).find(c => c.id === v.consignado_id) || {}).comissao_pct ?? 0) : 0;
-// paga comissão: produtos e juros do crediário (parcelado direto). Acréscimo do cartão (repasse da taxa) e descontos não pagam.
-const jurosCrediario = (i) => !i.produto_id && /^Juros do parcelamento/i.test(i.descricao || '') && !/cart[ãa]o/i.test(i.descricao || '');
-const comItem = (v, i) => { const p = comPct(v); return p && (i.produto_id || jurosCrediario(i)) ? Math.max(0, i.quantidade * +i.preco_unit) * p / 100 : 0; };
 // taxa de cartão da venda dividida pelos itens (pelo valor de cada um): sai do valor cheio antes da divisão do lucro com o investidor, igual à comissão
 const taxItem = (v, i) => { const tx = +v.taxa || 0; if (!tx) return 0; const tot = v.venda_itens.reduce((s, x) => s + Math.max(0, x.quantidade * +x.preco_unit), 0); return tot > 0 ? tx * Math.max(0, i.quantidade * +i.preco_unit) / tot : 0; };
+// paga comissão: produtos e juros do crediário (parcelado direto). Acréscimo do cartão (repasse da taxa) e descontos não pagam.
+const jurosCrediario = (i) => !i.produto_id && /^Juros do parcelamento/i.test(i.descricao || '') && !/cart[ãa]o/i.test(i.descricao || '');
+// a comissão é calculada depois de tirar a taxa do cartão (no 1x a 4x sem juros a taxa é nossa): (valor − taxa) × %
+const comItem = (v, i) => { const p = comPct(v); return p && (i.produto_id || jurosCrediario(i)) ? Math.max(0, i.quantidade * +i.preco_unit - taxItem(v, i)) * p / 100 : 0; };
 const comVenda = (v) => v.venda_itens.reduce((s, i) => s + comItem(v, i), 0);
 const precoProd = (p) => (p.preco_promo && +p.preco_promo > 0 && +p.preco_promo < +p.preco) ? +p.preco_promo : (+p.preco || 0);
 
@@ -764,7 +765,7 @@ function vConsig() {
       <div class="kpi atraso"><div class="l"><svg class="i"><use href="#i-wallet"/></svg>Comissão a pagar</div><div class="v num">${brl(T('pagar'))}</div><div class="s">Cliente já pagou tudo</div></div>
       <div class="kpi receber"><div class="l"><svg class="i"><use href="#i-clock"/></svg>Esperando o cliente</div><div class="v num">${brl(T('espera'))}</div><div class="s">Comissão fica a pagar quando o cliente quitar · já pago: ${brl(T('paga'))}</div></div>
     </div>
-    <div class="hint" style="margin:10px 2px 0">Como funciona: o cliente paga o valor cheio para nós, e depois pagamos a comissão à loja. A comissão é calculada sobre o valor cheio do produto e sai antes da divisão do lucro com o investidor (Resumo, Investidores, Na conta e Fechamento já descontam). Os produtos deixados na loja continuam no nosso estoque. Para lançar uma venda da loja, use Nova venda e escolha a loja em “Vendido por loja consignada”: no cartão ou parcelado, lance a forma e as parcelas normalmente, que a taxa do cartão é descontada e a comissão segue sobre o valor cheio do produto e sobre os juros do crediário (o acréscimo do cartão não paga comissão). No cartão o dinheiro cai na hora, então a comissão já fica a pagar.</div>
+    <div class="hint" style="margin:10px 2px 0">Como funciona: o cliente paga o valor cheio para nós, e depois pagamos a comissão à loja. A comissão é calculada sobre o valor do produto já sem a taxa do cartão e sai antes da divisão do lucro com o investidor (Resumo, Investidores, Na conta e Fechamento já descontam). Os produtos deixados na loja continuam no nosso estoque. Para lançar uma venda da loja, use Nova venda e escolha a loja em “Vendido por loja consignada”: no cartão ou parcelado, lance a forma e as parcelas normalmente. A ordem da conta é: valor da venda − taxa do cartão (no 1x a 4x sem juros ela é nossa) → comissão da loja sobre o que sobrou → custo → lucro dividido com o investidor. Juros do crediário pagam comissão; o acréscimo do cartão (5x ou mais) não. No cartão o dinheiro cai na hora, então a comissão já fica a pagar.</div>
     ${cs.length ? cs.map(({ l, c }) => {
       const aberto = ab.has(l.id), pct = (+l.comissao_pct).toLocaleString('pt-BR');
       return `<div class="cli ${c.pagar > 0.004 ? 'atrasado' : 'pago'}" style="margin-top:14px">
@@ -809,7 +810,7 @@ function vConsig() {
               ${row('Lucro da MLZ', 'Inclui juros; taxa e comissão saem antes da divisão', R.mlz, 'var(--ok)', 1)}
               ${inv.map(o => row('Lucro de ' + esc(o.nome), `${o.unid} un. dela · recebe de volta também o custo de ${brl(o.custo)}`, o.lucro, '#6aa8ff', 1)).join('')}
             </div>
-            <div class="hint" style="margin-top:6px">Só as vendas desta loja. A comissão (sobre o valor cheio do produto) e a taxa de cartão saem antes da divisão com o investidor, igual ao resto do painel.</div></div>`; })()}
+            <div class="hint" style="margin-top:6px">Só as vendas desta loja. Ordem da conta: venda − taxa do cartão → comissão da loja sobre o que sobrou → custo → lucro dividido com o investidor.</div></div>`; })()}
           <div class="isec"><div class="ihead"><h4>Vendas da loja (${c.vendas.length})</h4></div>
             ${c.vendas.length ? `<div class="tab">${c.vendas.map(v => { const cv = comVenda(v), st = v.comissao_paga_em ? 'paga' : stVenda(v) === 'pago' ? 'pagar' : 'espera';
               return `<div class="tr"><span class="gr" style="gap:3px"><span style="font-weight:600">${esc(cliNome(v.cliente_id))} <span class="m" style="font-weight:400;color:var(--muted)">· ${dataBR(v.data)}</span></span>
