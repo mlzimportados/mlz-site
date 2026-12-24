@@ -248,13 +248,14 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 .extrato div b{color:var(--txt);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .extrato div.dest span{color:var(--txt);font-weight:500}
 .extrato div.dest b{font-family:var(--hd);font-weight:600}
-.tab{display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tab{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .tr{display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13.5px}
 .tr+.tr{border-top:1px solid var(--line)}
 .tr>span:first-child:not(.gr){color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tr .gr{flex:1;min-width:0;display:flex;flex-direction:column}
 .tr .nn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr .mm{font-size:12px;color:var(--muted)}
+.tr>b{flex:none;white-space:nowrap}
 .tr img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.04);flex:none}
 .tr .rr{display:flex;flex-direction:column;align-items:flex-end;text-align:right;flex:none}
 .tr .rr b{color:var(--gold-hi);font-family:var(--hd);font-weight:600}
@@ -374,7 +375,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261224c"></script>
+<script src="js/api.js?v=20261224d"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -712,7 +713,7 @@ function vConsig() {
         ${aberto ? `<div class="cbody">
           <div class="vacoes" style="margin:4px 0 12px"><button class="btn sm gold" data-movloja="${l.id}" data-sinal="1"><svg class="i"><use href="#i-plus"/></svg>Deixar produtos</button><button class="btn sm line" data-movloja="${l.id}" data-sinal="-1">Devolução</button>${c.pagar > 0.004 ? `<button class="btn sm line" data-pagarloja="${l.id}"><svg class="i"><use href="#i-check"/></svg>Paguei ${brl(c.pagar)} à loja</button>` : ''}<button class="btn sm line" data-editloja="${l.id}"><svg class="i"><use href="#i-edit"/></svg>Editar loja</button></div>
           <div class="isec"><div class="ihead"><h4>Produtos na loja agora (${c.agora})</h4></div>
-            ${c.prods.filter(x => x.agora > 0).length ? `<div class="tab">${c.prods.filter(x => x.agora > 0).sort((a, b) => prodNome(a.pid).localeCompare(prodNome(b.pid))).map(x => `<div class="tr"><img src="${esc(prodImg(x.pid))}" alt=""><span class="gr"><span class="nn">${esc(prodNome(x.pid))}</span><span class="mm">${x.agora} un. na loja</span></span><b class="num">${brl(x.preco)}</b></div>`).join('')}</div>` : '<div class="hint">Nenhum produto na loja agora.</div>'}</div>
+            ${c.prods.filter(x => x.agora > 0).length ? `<div class="tab">${c.prods.filter(x => x.agora > 0).sort((a, b) => prodNome(a.pid).localeCompare(prodNome(b.pid))).map(x => `<div class="tr"><img src="${esc(prodImg(x.pid))}" alt=""><span class="gr"><span>${esc(prodNome(x.pid))}</span><span class="mm">${x.agora} un. na loja</span></span><b class="num">${brl(x.preco)}</b></div>`).join('')}</div>` : '<div class="hint">Nenhum produto na loja agora.</div>'}</div>
           <div class="isec"><div class="ihead"><h4>Vendas da loja (${c.vendas.length})</h4></div>
             ${c.vendas.length ? `<div class="tab">${c.vendas.map(v => { const cv = comVenda(v), st = v.comissao_paga_em ? 'paga' : stVenda(v) === 'pago' ? 'pagar' : 'espera';
               return `<div class="tr"><span>${dataBR(v.data)}</span><span class="gr"><span>${esc(cliNome(v.cliente_id))} · ${v.venda_itens.filter(i => i.produto_id).map(i => `${i.quantidade}× ${esc(i.descricao)} <span class="num" style="color:var(--muted)">(${brl(i.preco_unit)})</span>`).join(', ')}</span><span class="mm">Comissão ${(comPct(v)).toLocaleString('pt-BR')}%: <b class="num">${brl(cv)}</b> · ${st === 'paga' ? `<span style="color:var(--ok)">paga à loja em ${dataBR(v.comissao_paga_em)}</span>` : st === 'pagar' ? '<span style="color:var(--gold-hi)">a pagar (cliente já pagou)</span>' : '<span style="color:var(--muted)">esperando o cliente pagar</span>'}</span></span>
