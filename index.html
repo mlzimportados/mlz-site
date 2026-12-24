@@ -461,6 +461,13 @@ const precoHtml = p => { const f = precoFinal(p); if (!f) return ''; return (tem
 
 function linkWa(texto) { const n = soDigitos(CFG.whatsapp); if (!n) return null; return `https://wa.me/${n.length <= 11 ? '55' + n : n}?text=${encodeURIComponent(texto)}`; }
 const igUser = () => (CFG.instagram || '').replace(/^@/, '').trim();
+// o direct do Instagram não aceita texto pronto: a mensagem com o nome do produto é copiada ao tocar
+function avisoCopiado(el) {
+  let t = document.getElementById('copiado');
+  if (!t) { t = document.createElement('div'); t.id = 'copiado'; t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;background:#d9b24c;color:#0b1a2e;font-weight:600;font-size:14px;padding:10px 16px;border-radius:999px;box-shadow:0 10px 26px rgba(0,0,0,.45);text-align:center;max-width:90vw'; document.body.appendChild(t); }
+  t.textContent = 'Mensagem copiada! É só colar no direct.'; t.style.display = 'block';
+  clearTimeout(avisoCopiado.t); avisoCopiado.t = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
 const linkIg = () => igUser() ? `https://ig.me/m/${igUser()}` : null;
 
 // ---------- vitrine em destaque ----------
@@ -574,8 +581,8 @@ function abrir(id) {
   const f = precoFinal(p), max = parseInt(CFG.parcelas_max || '1', 10);
   const enc = esgotado(p);
   const msg = enc ? `Olá! Vi no site da MLZ que o ${nomeCompleto(p)} está esgotado. Gostaria de fazer uma encomenda. Qual o prazo e o valor?`
-    : `Olá! Vi no site da MLZ e tenho interesse em: ${nomeCompleto(p)}${f ? ` (${brl(f)})` : ''}. Está disponível?`;
-  const wa = linkWa(msg), ig = linkIg();
+    : `Olá! Vi no site da MLZ e quero comprar: ${nomeCompleto(p)}${f ? ` (${brl(f)})` : ''}. Está disponível?`;
+  const wa = linkWa(msg), ig = wa ? null : linkIg(); // pedido do usuário: compra só pelo WhatsApp (Instagram só se não houver WhatsApp)
   const { n, resto } = lerNotas(p.descricao);
   const niveis = [['saída', 'saída'], ['corpo', 'corpo'], ['fundo', 'fundo']].filter(([k]) => n[k]);
   document.getElementById('sbox').innerHTML = `
@@ -595,11 +602,11 @@ function abrir(id) {
         <div class="duo"><button class="btn ghost" data-addsacola="${p.id}"><svg class="i"><use href="#i-sacola"/></svg>Adicionar à sacola</button>
         ${wa ? `<a class="btn ghost" target="_blank" rel="noopener" href="${wa}"><svg class="i"><use href="#i-wa"/></svg>Tirar dúvida</a>` : ''}</div>
         <div class="pgtos"><span>Pix</span><span>Cartão de crédito</span><span>Parcelado</span></div>` : `
-        ${wa ? `<a class="btn solid" target="_blank" rel="noopener" href="${wa}"><svg class="i"><use href="#i-wa"/></svg>${enc ? 'Encomendar pelo WhatsApp' : 'Pedir pelo WhatsApp'}</a>` : ''}
-        ${ig ? `<a class="btn ghost" target="_blank" rel="noopener" href="${ig}" data-copiar="${esc(msg)}"><svg class="i"><use href="#i-ig"/></svg>${enc ? 'Encomendar pelo Instagram' : 'Pedir pelo Instagram'}</a>` : ''}
+        ${wa ? `<a class="btn solid" target="_blank" rel="noopener" href="${wa}"><svg class="i"><use href="#i-wa"/></svg>${enc ? 'Encomendar pelo WhatsApp' : 'Comprar pelo WhatsApp'}</a>` : ''}
+        ${ig ? `<a class="btn ghost" target="_blank" rel="noopener" href="${ig}" data-copiar="${esc(msg)}"><svg class="i"><use href="#i-ig"/></svg>${enc ? 'Encomendar pelo Instagram' : 'Comprar pelo Instagram'}</a>` : ''}
         ${!wa && !ig ? `<div class="btn ghost">Chame a gente no direct</div>` : ''}`}
       </div>
-      <div class="snote">${podeComprar(p) ? 'Pagamento seguro pela InfinitePay. Entrega combinada pelo WhatsApp.' : 'Pagamento combinado direto com a gente: Pix, cartão ou parcelado.'}</div>
+      <div class="snote">${podeComprar(p) ? 'Pagamento seguro pela InfinitePay. Entrega combinada pelo WhatsApp.' : `Pagamento combinado direto com a gente: Pix, cartão ou parcelado.${ig ? ' No Instagram, a mensagem com o nome do produto é copiada ao tocar: é só colar no direct.' : ''}`}</div>
     </div>`;
   document.getElementById('sheet').classList.add('on'); document.body.style.overflow = 'hidden';
   document.getElementById('sbox').scrollTop = 0;
@@ -610,12 +617,16 @@ document.getElementById('sheet').addEventListener('click', e => {
   if (e.target.id === 'sheet' || e.target.closest('[data-fechar]')) fechar();
   const cb = e.target.closest('[data-comprar]'); if (cb) { addSacola(+cb.dataset.comprar, true); fechar(); return abrirSacola(); }
   const ab = e.target.closest('[data-addsacola]'); if (ab) { addSacola(+ab.dataset.addsacola); ab.innerHTML = '<svg class="i"><use href="#i-sacola"/></svg>Adicionado ✓'; setTimeout(fechar, 650); return; }
-  const ig = e.target.closest('[data-copiar]'); if (ig && navigator.clipboard) navigator.clipboard.writeText(ig.dataset.copiar).catch(() => {});
+  const ig = e.target.closest('[data-copiar]'); if (ig && navigator.clipboard) navigator.clipboard.writeText(ig.dataset.copiar).then(() => avisoCopiado(ig)).catch(() => {});
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
 
 // ---------- sacola e pagamento online ----------
-const pagOnline = () => !!String(CFG.infinitepay_handle || '').trim();
+// COMPRA PELO SITE DESLIGADA POR ENQUANTO (pedido do usuário, 2026-12-24): os produtos mostram
+// "Comprar pelo WhatsApp" (com o nome do produto na mensagem) no lugar de "Comprar agora" e "Adicionar à sacola".
+// Sacola e checkout InfinitePay continuam no código: para religar, troque false por true.
+const COMPRA_NO_SITE = false;
+const pagOnline = () => COMPRA_NO_SITE && !!String(CFG.infinitepay_handle || '').trim();
 const podeComprar = (p) => pagOnline() && !esgotado(p) && precoFinal(p) > 0;
 let SACOLA = [];
 try { SACOLA = JSON.parse(localStorage.getItem('mlz_sacola') || '[]'); } catch (_) { SACOLA = []; }
