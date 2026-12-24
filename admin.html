@@ -306,6 +306,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
   <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
 </svg>
 
@@ -340,6 +341,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
       <button data-tab="invest"><svg class="i"><use href="#i-trend"/></svg>Investidores</button>
       <button data-tab="compras"><svg class="i"><use href="#i-wallet"/></svg>Compras</button>
       <button data-tab="conta"><svg class="i"><use href="#i-wallet"/></svg>Na conta</button>
+      <button data-tab="gastos"><svg class="i"><use href="#i-receipt"/></svg>Gastos</button>
       <!-- Aba Revendedores desligada em 2026-12-16 a pedido (dados continuam no banco). Para religar, volte esta linha:
       <button data-tab="revend"><svg class="i"><use href="#i-tag"/></svg>Revendedores</button>
       -->
@@ -360,6 +362,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
     <div id="v-invest" class="hide"></div>
     <div id="v-compras" class="hide"></div>
     <div id="v-conta" class="hide"></div>
+    <div id="v-gastos" class="hide"></div>
     <div id="v-revend" class="hide"></div>
     <div id="v-ajustes" class="hide"></div>
   </main>
@@ -369,7 +372,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261222a"></script>
+<script src="js/api.js?v=20261223g"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -452,7 +455,9 @@ function numeros(ini = '') {
   for (const v of D.vendas) for (const i of v.venda_itens) if (i.produto_id && !i.investidor_id) custoVendMLZ += i.quantidade * (+i.custo_unit || 0);
   const custoEstMLZ = ES.mlz.custo, investMLZ = custoVendMLZ + custoEstMLZ;
   const pagoInv = (D.investidores || []).reduce((s, i) => s + i.repasses.reduce((a, r) => a + +r.valor, 0), 0);
-  return { caixa, receber, atrasado, vendido, caixaMes, vendidoMes, nAtraso, unid, valorEst, custoEst, esgot, semPreco, itensVend, custoVend, semCusto, parteInv, lucroBruto, lucroMLZ, lucroMes, pagoInv, taxas, custoVendMLZ, custoEstMLZ, investMLZ, RM, RI };
+  const GS = (D.gastos || []).filter(g => !ini || g.data >= ini), gastos = GS.reduce((s, g) => s + +g.valor, 0);
+  const gastosMes = (D.gastos || []).filter(g => g.data.slice(0, 7) === mes).reduce((s, g) => s + +g.valor, 0);
+  return { gastos, gastosMes, nGastos: GS.length, lucroLiq: lucroMLZ - gastos, lucroLiqMes: lucroMes - gastosMes, caixa, receber, atrasado, vendido, caixaMes, vendidoMes, nAtraso, unid, valorEst, custoEst, esgot, semPreco, itensVend, custoVend, semCusto, parteInv, lucroBruto, lucroMLZ, lucroMes, pagoInv, taxas, custoVendMLZ, custoEstMLZ, investMLZ, RM, RI };
 }
 // estoque separado pelos lotes: o que resta de cada lote (compras da MLZ, compras de investidores e lotes reserva).
 // unidades em estoque que não estão em nenhum lote contam como da MLZ, pelo custo cadastrado do produto.
@@ -488,7 +493,7 @@ function estoqueSplit() {
 // dinheiro de cada venda: produto de investidor = custo do lote + parte dele no lucro; o resto (e a taxa) é da MLZ.
 function contaBanco() {
   const pctInv = new Map((D.investidores || []).map(i => [i.id, +i.percentual || 0]));
-  const z = () => ({ recebido: 0, taxas: 0, receber: 0, atrasado: 0, compras: 0, aportes: 0, repasses: 0, mov: 0 });
+  const z = () => ({ recebido: 0, taxas: 0, receber: 0, atrasado: 0, compras: 0, aportes: 0, repasses: 0, mov: 0, gastos: 0 });
   const M = z(), I = z(), porInv = new Map();
   const pI = (id) => { let o = porInv.get(id); if (!o) { o = { id, nome: ((D.investidores || []).find(x => x.id === id) || {}).nome || 'Investidor', ...z() }; porInv.set(id, o); } return o; };
   const hoje = hojeISO();
@@ -520,7 +525,9 @@ function contaBanco() {
     I.aportes += ap; I.repasses += rp; const o = pI(inv.id); o.aportes += ap; o.repasses += rp;
   }
   for (const m of (D.caixaMov || [])) M.mov += +m.valor;
-  for (const x of [M, I, ...porInv.values()]) { x.saldo = x.recebido - x.taxas - x.compras + x.aportes - x.repasses + x.mov; x.final = x.saldo + x.receber; }
+  // gastos (anúncios, embalagens...) são da MLZ: saem da conta da MLZ
+  for (const g of (D.gastos || [])) M.gastos += +g.valor;
+  for (const x of [M, I, ...porInv.values()]) { x.saldo = x.recebido - x.taxas - x.compras + x.aportes - x.repasses + x.mov - x.gastos; x.final = x.saldo + x.receber; }
   return { M, I, porInv: [...porInv.values()], total: M.saldo + I.saldo, final: M.final + I.final, receber: M.receber + I.receber };
 }
 // ---------- NA CONTA (página própria) ----------
@@ -545,13 +552,14 @@ function vConta() {
       <button class="btn sm gold" data-acerto><svg class="i"><use href="#i-check"/></svg>Conferir com o banco</button>
       <button class="btn sm line" data-movcx><svg class="i"><use href="#i-plus"/></svg>Entrada ou saída avulsa</button>
     </div>
-    <div class="hint" style="margin:10px 2px 0">Conta: dinheiro que entrou (aportes e vendas já recebidas) menos o que saiu (taxas de cartão, compras e pagamentos aos investidores). Parcelado sem cartão que ainda não foi pago fica em “a receber”. Se o banco mostrar outro valor, use “Conferir com o banco”.</div>
+    <div class="hint" style="margin:10px 2px 0">Conta: dinheiro que entrou (aportes e vendas já recebidas) menos o que saiu (taxas de cartão, compras, gastos da loja e pagamentos aos investidores). Parcelado sem cartão que ainda não foi pago fica em “a receber”. Se o banco mostrar outro valor, use “Conferir com o banco”.</div>
     <div class="esplit">
       <div class="ebox"><div class="eh"><span class="dot" style="background:var(--gold)"></span>Conta da MLZ</div>
         ${movs.filter(m => +m.valor > 0).map(m => linha(esc(m.descricao || 'Entrada'), dataBR(m.data), +m.valor)).join('')}
         ${linha('Vendas já recebidas', 'À vista + parcelas pagas (parte da MLZ)', M.recebido)}
         ${M.taxas ? linha('Taxas de cartão', 'Descontadas pela maquininha/plataforma', -M.taxas) : ''}
         ${comprasDe(null).map(x => linha('Compra: ' + esc(x.c.descricao || 'Compra #' + x.c.id), dataBR(x.c.data), -x.v)).join('')}
+        ${M.gastos ? linha('Gastos da loja', `${(D.gastos || []).length} lançamento${(D.gastos || []).length === 1 ? '' : 's'} na aba Gastos (anúncios, embalagens...)`, -M.gastos) : ''}
         ${movs.filter(m => +m.valor < 0).map(m => linha(esc(m.descricao || 'Saída'), dataBR(m.data), +m.valor)).join('')}
         ${tot('Na conta da MLZ', M.saldo)}
         <div class="s" style="margin-top:8px">A receber: <b class="num" style="color:var(--gold-hi)">${brl(M.receber)}</b>${M.atrasado ? ` (${brl(M.atrasado)} atrasado)` : ''} · depois de receber tudo: <b class="num">${brl(M.final)}</b></div>
@@ -592,6 +600,64 @@ function formCaixa(tipo) {
     if (ac) { valor = r2(v - cb.total); descricao = `Acerto com o banco (saldo ${brl(v)})`; if (Math.abs(valor) < 0.005) { fecharModal(); return toast('Bate certinho com o banco!'); } }
     else { if (!(v > 0)) return toast('Informe o valor'); valor = r2(v * +f.sinal); descricao = f.descricao.trim() || null; }
     await tentar(() => api.salvarCaixaMov({ data: f.data, valor, descricao }), ac ? `Acerto de ${valor < 0 ? '− ' + brl(-valor) : brl(valor)} lançado` : 'Lançamento salvo'); fecharModal(); await carregar();
+  };
+}
+// ---------- GASTOS (anúncios, embalagens, caixas... tudo que a loja paga fora as compras de produto) ----------
+const CATS_GASTO = ['Anúncios', 'Embalagens e caixas', 'Envio e frete', 'Materiais e brindes', 'Sistemas e assinaturas', 'Taxas e impostos', 'Transporte', 'Outros'];
+function vGastos() {
+  const todos = [...(D.gastos || [])].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id);
+  const meses = [...new Set([hojeISO().slice(0, 7), ...todos.map(g => g.data.slice(0, 7))])].sort().reverse();
+  const sel = UI.gMes || 'tudo', GS = sel === 'tudo' ? todos : todos.filter(g => g.data.slice(0, 7) === sel);
+  const total = GS.reduce((s, g) => s + +g.valor, 0), mesAtual = hojeISO().slice(0, 7);
+  const doMes = todos.filter(g => g.data.slice(0, 7) === mesAtual).reduce((s, g) => s + +g.valor, 0);
+  const porCat = new Map(); GS.forEach(g => { const c = g.categoria || 'Outros'; porCat.set(c, (porCat.get(c) || 0) + +g.valor); });
+  const cats = [...porCat].sort((a, b) => b[1] - a[1]);
+  const nMes = sel === 'tudo' ? new Set(todos.map(g => g.data.slice(0, 7))).size : 1;
+  const porMes = new Map(); GS.forEach(g => { const m = g.data.slice(0, 7); if (!porMes.has(m)) porMes.set(m, []); porMes.get(m).push(g); });
+  const fech = new Set((D.fechamentos || []).filter(f => !f.reaberto_em).map(f => f.mes));
+  $('#v-gastos').innerHTML = `
+    <div class="ph"><div><h2 class="t">Gastos</h2><div class="sub">Anúncios, embalagens, caixas e tudo que a loja paga além das compras de produto</div></div><button class="btn gold" data-novogasto><svg class="i"><use href="#i-plus"/></svg>Novo gasto</button></div>
+    <div class="seg per" style="margin-bottom:12px"><button class="${sel === 'tudo' ? 'on' : ''}" data-gmes="tudo">Tudo</button>${meses.map(m => `<button class="${sel === m ? 'on' : ''}" data-gmes="${m}">${nomeMes(m)}</button>`).join('')}</div>
+    <div class="kpis">
+      <div class="kpi atraso"><div class="l"><svg class="i"><use href="#i-receipt"/></svg>Total de gastos</div><div class="v num">${brl(total)}</div><div class="s">${sel === 'tudo' ? 'Desde o início' : nomeMes(sel)} · ${GS.length} lançamento${GS.length === 1 ? '' : 's'}</div></div>
+      <div class="kpi"><div class="l">Gastos este mês</div><div class="v num">${brl(doMes)}</div><div class="s">${nomeMes(mesAtual)}</div></div>
+      <div class="kpi"><div class="l">Maior gasto</div><div class="v num">${cats.length ? brl(cats[0][1]) : brl(0)}</div><div class="s">${cats.length ? esc(cats[0][0]) : 'Nada lançado ainda'}</div></div>
+      <div class="kpi"><div class="l">Média por mês</div><div class="v num">${brl(nMes ? total / nMes : 0)}</div><div class="s">${nMes} ${nMes === 1 ? 'mês' : 'meses'} com gastos</div></div>
+    </div>
+    <div class="hint" style="margin:10px 2px 0">Os gastos são da MLZ: saem do “Na conta” da loja e do lucro da MLZ (Resumo e Fechamento mostram o lucro líquido). Não mexem na parte dos investidores. Compras de produto continuam na aba Compras, e as taxas de cartão já são descontadas em cada venda, então não lance essas aqui.</div>
+    ${cats.length ? `<div class="sec"><h3>Por categoria</h3><div class="box">${cats.map(([c, v]) => `<div style="padding:7px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:14px"><span>${esc(c)}</span><span class="num"><b>${brl(v)}</b> <span style="color:var(--muted)">· ${Math.round(v / total * 100)}%</span></span></div><div class="barra" style="margin-top:6px"><i style="width:${v / total * 100}%;background:var(--gold)"></i></div></div>`).join('')}</div></div>` : ''}
+    <div class="sec"><h3>Lançamentos</h3>
+      ${GS.length ? [...porMes].map(([m, xs]) => `
+        <div class="m" style="display:flex;justify-content:space-between;margin:14px 4px 6px;font-size:13px;color:var(--muted)"><span>${nomeMes(m)}${fech.has(m) ? ' · mês fechado' : ''}</span><b class="num">${brl(xs.reduce((s, g) => s + +g.valor, 0))}</b></div>
+        ${xs.map(g => `<div class="linha"><div class="gr"><div class="n">${esc(g.descricao || g.categoria || 'Gasto')}</div><div class="m">${dataBR(g.data)} · ${esc(g.categoria || 'Outros')}</div></div><b class="num" style="color:var(--bad)">− ${brl(+g.valor)}</b>${fech.has(m) ? '' : `<button class="btn sm line" data-editgasto="${g.id}" aria-label="Editar"><svg class="i"><use href="#i-edit"/></svg></button><button class="btn sm line" data-delgasto="${g.id}" aria-label="Excluir"><svg class="i"><use href="#i-x"/></svg></button>`}</div>`).join('')}`).join('')
+        : '<div class="vazio">Nenhum gasto lançado ainda. Toque em “Novo gasto” para anotar o primeiro.</div>'}
+    </div>`;
+}
+$('#v-gastos').addEventListener('click', async (e) => {
+  let b;
+  if ((b = e.target.closest('[data-gmes]'))) { UI.gMes = b.dataset.gmes; return vGastos(); }
+  if (e.target.closest('[data-novogasto]')) return formGasto();
+  if ((b = e.target.closest('[data-editgasto]'))) return formGasto((D.gastos || []).find(g => g.id === +b.dataset.editgasto));
+  if ((b = e.target.closest('[data-delgasto]'))) { if (!confirm('Excluir este gasto?')) return; await tentar(() => api.excluirGasto(+b.dataset.delgasto), 'Gasto excluído'); return carregar(); }
+});
+function formGasto(g) {
+  const usadas = [...new Set([...CATS_GASTO, ...(D.gastos || []).map(x => x.categoria).filter(Boolean)])];
+  const cat = g ? g.categoria : 'Anúncios';
+  abrirModal(`<h3>${g ? 'Editar gasto' : 'Novo gasto'}</h3><form id="fgasto" class="form">
+    <label class="f">O que foi<input class="in" name="descricao" required maxlength="200" value="${g ? esc(g.descricao || '') : ''}" placeholder="Ex.: anúncio no vídeo do Instagram"></label>
+    <div class="grid2"><label class="f">Quanto<input class="in num" name="valor" inputmode="decimal" required placeholder="0,00" value="${g ? (+g.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}"></label>
+    <label class="f">Quando<input class="in" type="date" name="data" required value="${g ? g.data : hojeISO()}"></label></div>
+    <label class="f">Categoria<select class="in" name="categoria">${usadas.map(c => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__nova">Outra (escrever)…</option></select></label>
+    <label class="f hide" id="gnova">Nome da categoria<input class="in" name="nova" maxlength="40" placeholder="Ex.: Fotos e vídeos"></label>
+    <div class="mfoot"><button type="button" class="btn line" data-fechar>Cancelar</button><button class="btn gold">Salvar</button></div></form>`);
+  const fm = $('#fgasto');
+  fm.categoria.onchange = () => { const n = fm.categoria.value === '__nova'; $('#gnova').classList.toggle('hide', !n); if (n) fm.nova.focus(); };
+  fm.onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(fm)); const valor = num(f.valor);
+    if (!(valor > 0)) return toast('Informe o valor');
+    const categoria = f.categoria === '__nova' ? (f.nova || '').trim() || 'Outros' : f.categoria;
+    await tentar(() => api.salvarGasto({ ...(g ? { id: g.id } : {}), data: f.data, valor, categoria, descricao: f.descricao.trim() || null }), g ? 'Gasto atualizado' : 'Gasto salvo');
+    fecharModal(); await carregar();
   };
 }
 const cliNome = (id) => (D.clientes.find(c => c.id === id) || {}).nome || 'Cliente';
@@ -641,6 +707,10 @@ function vResumo() {
         <div class="kpi"><div class="l">Lucro bruto geral</div><div class="v num">${brl(n.lucroBruto)}</div><div class="s">Tudo junto, antes da parte dos investidores</div></div>
         <div class="kpi"><div class="l">Margem geral</div><div class="v num">${n.vendido ? Math.round(n.lucroBruto / n.vendido * 100) : 0}%</div><div class="s">Lucro bruto ÷ vendas</div></div>
         <div class="kpi"><div class="l">A pagar aos investidores</div><div class="v num">${brl(Math.max(0, nT.RI.parte - nT.pagoInv))}</div><div class="s">Parte deles − já pago</div></div>
+      </div>
+      <div class="kpis" style="margin-top:10px">
+        <div class="kpi atraso"><div class="l"><svg class="i"><use href="#i-receipt"/></svg>Gastos da loja</div><div class="v num">${brl(n.gastos)}</div><div class="s">${n.nGastos} lançamento${n.nGastos === 1 ? '' : 's'} · mês: ${brl(n.gastosMes)}</div></div>
+        <div class="kpi caixa"><div class="l">Lucro líquido da MLZ</div><div class="v num"${n.lucroLiq < 0 ? ' style="color:var(--bad)"' : ''}>${brl(n.lucroLiq)}</div><div class="s">Lucro da MLZ − gastos · mês: ${brl(n.lucroLiqMes)}</div></div>
       </div>
       <div class="kpis" style="margin-top:10px">
         <div class="kpi"><div class="l"><svg class="i"><use href="#i-wallet"/></svg>Investido pela MLZ</div><div class="v num">${brl(nT.investMLZ)}</div><div class="s">Custo pago nos produtos da loja</div></div>
@@ -1939,21 +2009,23 @@ function calcFechamento(m) {
   const ef = estoqueLotes(fim), ei = estoqueLotes(antes);
   const val = (xs) => r2(xs.reduce((s, x) => s + x.resta * x.custo_unit, 0)), uni = (xs) => xs.reduce((s, x) => s + x.resta, 0);
   const pm = new Map(D.produtos.map(p => [p.id, nomeProd(p)]));
-  return { mes: m, vendas: vs.length, ...R, compras: comp.map(c => ({ id: c.id, data: c.data, descricao: c.descricao, dono: donoCompra(c), dolar: c.dolar, total: totCompra(c), unid: (c.lotes || []).reduce((s, l) => s + l.quantidade, 0) })),
+  const gs = (D.gastos || []).filter(g => g.data >= ini && g.data <= fim), gastos = r2(gs.reduce((s, g) => s + +g.valor, 0));
+  const gCat = {}; gs.forEach(g => { gCat[g.categoria || 'Outros'] = r2((gCat[g.categoria || 'Outros'] || 0) + +g.valor); });
+  return { mes: m, vendas: vs.length, ...R, gastos, gastosCat: gCat, lucroLiq: r2(R.lucroMLZ - gastos), compras: comp.map(c => ({ id: c.id, data: c.data, descricao: c.descricao, dono: donoCompra(c), dolar: c.dolar, total: totCompra(c), unid: (c.lotes || []).reduce((s, l) => s + l.quantidade, 0) })),
     comprasTotal: r2(comp.reduce((s, c) => s + totCompra(c), 0)), dolarMedio,
     estIni: { unid: uni(ei), valor: val(ei) }, estFim: { unid: uni(ef), valor: val(ef) },
     lotesFim: ef.map(x => ({ ...x, nome: pm.get(x.produto_id) || 'Produto' })).sort((a, b) => a.data.localeCompare(b.data)) };
 }
 function mesesDisponiveis() {
   const s = new Set([hojeISO().slice(0, 7)]);
-  D.vendas.forEach(v => s.add(v.data.slice(0, 7))); (D.compras || []).forEach(c => s.add(c.data.slice(0, 7))); (D.fechamentos || []).forEach(f => s.add(f.mes));
+  D.vendas.forEach(v => s.add(v.data.slice(0, 7))); (D.compras || []).forEach(c => s.add(c.data.slice(0, 7))); (D.gastos || []).forEach(g => s.add(g.data.slice(0, 7))); (D.fechamentos || []).forEach(f => s.add(f.mes));
   return [...s].sort().reverse();
 }
 function vFechamento() {
   const meses = mesesDisponiveis(); if (!UI.mesF || !meses.includes(UI.mesF)) UI.mesF = meses[0];
   const m = UI.mesF, atual = hojeISO().slice(0, 7), fz = (D.fechamentos || []).find(f => f.mes === m && !f.reaberto_em);
   const F = fz ? fz.dados : calcFechamento(m), vivo = !fz ? null : calcFechamento(m);
-  const mudou = fz && vivo && (Math.abs(vivo.vendido - F.vendido) > 0.01 || Math.abs(vivo.custo - F.custo) > 0.01);
+  const mudou = fz && vivo && (Math.abs(vivo.vendido - F.vendido) > 0.01 || Math.abs(vivo.custo - F.custo) > 0.01 || (F.gastos != null && Math.abs(vivo.gastos - F.gastos) > 0.01));
   const pct = (x) => (Math.round(x * 10) / 10).toLocaleString('pt-BR') + '%';
   const fechados = (D.fechamentos || []).filter(f => !f.reaberto_em).sort((a, b) => b.mes.localeCompare(a.mes));
   $('#csub').innerHTML = `
@@ -1967,6 +2039,10 @@ function vFechamento() {
       <div class="kpi"><div class="l">Taxas</div><div class="v num">${brl(F.taxas)}</div><div class="s">Cartão / plataforma</div></div>
       <div class="kpi caixa"><div class="l">Lucro da MLZ</div><div class="v num">${brl(F.lucroMLZ)}</div><div class="s">Margem geral ${pct(F.vendido ? F.lucro / F.vendido * 100 : 0)}</div></div>
     </div>
+    ${F.gastos != null ? `<div class="kpis" style="margin-top:10px">
+      <div class="kpi atraso"><div class="l">Gastos da loja</div><div class="v num">${brl(F.gastos)}</div><div class="s">${Object.entries(F.gastosCat || {}).map(([c, v]) => esc(c) + ': ' + brl(v)).join(' · ') || 'Nenhum gasto no mês'}</div></div>
+      <div class="kpi caixa"><div class="l">Lucro líquido da MLZ</div><div class="v num">${brl(F.lucroLiq)}</div><div class="s">Lucro da MLZ − gastos</div></div>
+    </div>` : ''}
     <div class="esplit">
       <div class="ebox"><div class="eh"><span class="dot" style="background:var(--gold)"></span>Vendas da MLZ</div>
         <div class="erow"><div><small>Vendido</small><b class="num">${brl(F.RM.vendido)}</b></div><div><small>Custo</small><b class="num">${brl(F.RM.custo)}</b></div><div><small>Taxas</small><b class="num">${brl(F.RM.taxas)}</b></div></div>
@@ -1987,8 +2063,8 @@ function vFechamento() {
     <div class="sec"><h3>Estoque no fim do mês, por lote</h3>
       ${F.lotesFim.length ? `<div class="box" style="padding:6px 0">${F.lotesFim.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 16px;font-size:13.5px;border-bottom:1px solid var(--line)"><span>${esc(x.nome)} <span style="color:var(--muted)">· lote ${dataBR(x.data)} · ${esc(x.dono)}</span></span><span class="num">${x.resta} × ${brl(x.custo_unit)} = <b>${brl(x.resta * x.custo_unit)}</b></span></div>`).join('')}</div>` : '<div class="vazio">Nenhum lote com estoque no fim do mês.</div>'}</div>
     <div class="sec"><h3>Comparar meses fechados</h3>
-      ${fechados.length ? `<div class="box" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:560px"><thead><tr style="color:var(--faint);text-align:right"><th style="text-align:left;padding:10px 14px">Mês</th><th>Vendido</th><th>Custo</th><th>Lucro MLZ</th><th>Margem</th><th>Compras</th><th>Dólar médio</th><th style="padding-right:14px">Estoque final</th></tr></thead>
-        <tbody>${fechados.map(f => { const d = f.dados || {}; return `<tr style="border-top:1px solid var(--line);text-align:right" class="num"><td style="text-align:left;padding:9px 14px">${nomeMes(f.mes)}</td><td>${brl(d.vendido)}</td><td>${brl(d.custo)}</td><td style="color:var(--ok)">${brl(d.lucroMLZ)}</td><td>${pct(d.vendido ? d.lucro / d.vendido * 100 : 0)}</td><td>${brl(d.comprasTotal)}</td><td>${d.dolarMedio ? (+d.dolarMedio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '–'}</td><td style="padding-right:14px">${brl(d.estFim && d.estFim.valor)}</td></tr>`; }).join('')}</tbody></table></div>`
+      ${fechados.length ? `<div class="box" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:760px"><thead><tr style="color:var(--faint);text-align:right"><th style="text-align:left;padding:10px 14px">Mês</th><th>Vendido</th><th>Custo</th><th>Lucro MLZ</th><th>Gastos</th><th>Lucro líquido</th><th>Margem</th><th>Compras</th><th>Dólar médio</th><th style="padding-right:14px">Estoque final</th></tr></thead>
+        <tbody>${fechados.map(f => { const d = f.dados || {}; return `<tr style="border-top:1px solid var(--line);text-align:right" class="num"><td style="text-align:left;padding:9px 14px">${nomeMes(f.mes)}</td><td>${brl(d.vendido)}</td><td>${brl(d.custo)}</td><td style="color:var(--ok)">${brl(d.lucroMLZ)}</td><td>${d.gastos != null ? brl(d.gastos) : '–'}</td><td style="color:var(--ok)">${d.gastos != null ? brl(d.lucroLiq) : '–'}</td><td>${pct(d.vendido ? d.lucro / d.vendido * 100 : 0)}</td><td>${brl(d.comprasTotal)}</td><td>${d.dolarMedio ? (+d.dolarMedio).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '–'}</td><td style="padding-right:14px">${brl(d.estFim && d.estFim.valor)}</td></tr>`; }).join('')}</tbody></table></div>`
         : '<div class="vazio">Nenhum mês fechado ainda. Depois que um mês termina, feche-o para travar os números e comparar com os outros.</div>'}</div>`;
 }
 $('#v-compras').addEventListener('change', (e) => { if (e.target.id === 'mesF') { UI.mesF = e.target.value; vFechamento(); } });
@@ -2013,10 +2089,11 @@ $('#v-compras').addEventListener('click', async (e) => {
   }
 });
 
-const VIEWS = { resumo: vResumo, vendas: vVendas, entregas: vEntregas, nova: vNova, cad: vCad, estoque: vEstoque, invest: vInvest, compras: vCompras, conta: vConta, revend: vRevend, ajustes: vAjustes };
+const VIEWS = { resumo: vResumo, vendas: vVendas, entregas: vEntregas, nova: vNova, cad: vCad, estoque: vEstoque, invest: vInvest, compras: vCompras, conta: vConta, gastos: vGastos, revend: vRevend, ajustes: vAjustes };
 function irPara(tab) {
   UI.tab = tab;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const bt = document.querySelector(`#tabs button[data-tab="${tab}"]`); if (bt && bt.scrollIntoView) bt.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   Object.keys(VIEWS).forEach(k => $('#v-' + k).classList.toggle('hide', k !== tab));
   VIEWS[tab](); window.scrollTo(0, 0);
 }
@@ -2025,8 +2102,8 @@ $('#btSairLado').onclick = async () => { await api.sair(); location.reload(); };
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) irPara(b.dataset.tab); });
 
 async function carregar() {
-  const [produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov] = await Promise.all([api.produtos(), api.clientes(), api.vendas(), api.categorias(), api.config(), api.investidores(), api.pedidos().catch(() => []), api.indicadores().catch(() => []), api.indicacoes().catch(() => []), api.compras().catch(() => []), api.fechamentos().catch(() => []), api.caixaMov().catch(() => [])]);
-  Object.assign(D, { produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov });
+  const [produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov, gastos] = await Promise.all([api.produtos(), api.clientes(), api.vendas(), api.categorias(), api.config(), api.investidores(), api.pedidos().catch(() => []), api.indicadores().catch(() => []), api.indicacoes().catch(() => []), api.compras().catch(() => []), api.fechamentos().catch(() => []), api.caixaMov().catch(() => []), api.gastos().catch(() => [])]);
+  Object.assign(D, { produtos, clientes, vendas, cats, cfg, investidores, pedidos, indicadores, indicacoes, compras, fechamentos, caixaMov, gastos });
   renderTudo(); contarEntregas();
 }
 
