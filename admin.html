@@ -375,7 +375,7 @@ input.in[type=date],input.in[type=month],input.in[type=time]{line-height:42px;pa
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/api.js?v=20261224d"></script>
+<script src="js/api.js?v=20261224e"></script>
 <script>
 const api = criarApi();
 const D = { produtos: [], clientes: [], vendas: [], cats: [], cfg: {}, investidores: [], indicadores: [], indicacoes: [] };
@@ -690,6 +690,30 @@ function contaLoja(l) {
   for (const v of vendas) { const cv = comVenda(v); vendido += v.venda_itens.filter(i => i.produto_id).reduce((s, i) => s + i.quantidade * +i.preco_unit, 0); if (v.comissao_paga_em) paga += cv; else if (stVenda(v) === 'pago') pagar += cv; else espera += cv; }
   return { prods: [...prods.values()], vendas, agora, valor, vendUn, vendido, pagar, espera, paga };
 }
+// simulação do que está na loja agora, se tudo vender pelo preço do site: de quem é cada unidade (lotes com saldo, mais antigo primeiro, como a venda baixa),
+// quanto custou, quanto volta depois da comissão e o lucro de cada parte (loja, MLZ, investidor). Não conta taxa de cartão.
+function simLoja(l, c) {
+  const pct = +l.comissao_pct || 0, pctInv = new Map((D.investidores || []).map(i => [i.id, +i.percentual || 0]));
+  const S = { unid: 0, custo: 0, venda: 0, com: 0, volta: 0, lucro: 0, mlz: 0, inv: 0, unMlz: 0, unInv: 0, porInv: new Map() };
+  for (const x of c.prods) {
+    if (!x.agora) continue;
+    const p = D.produtos.find(y => y.id === x.pid); let falta = x.agora;
+    const fatias = [];
+    for (const lt of lotesComSaldo(x.pid)) { if (!falta) break; const q = Math.min(falta, lt.saldo); falta -= q;
+      const invId = lt.investidor_id || (lt.compra && lt.compra.investidor_id) || ((D.compras || []).find(k => k.id === lt.compra_id) || {}).investidor_id || null;
+      fatias.push({ q, custo: +lt.custo_unit || 0, invId, pi: +(lt.percentual ?? pctInv.get(invId) ?? 0) }); }
+    if (falta) fatias.push({ q: falta, custo: +(p && p.custo) || 0, invId: null, pi: 0 });
+    for (const f of fatias) {
+      const venda = f.q * x.preco, custo = f.q * f.custo, com = venda * pct / 100, lucro = venda - custo - com;
+      S.unid += f.q; S.custo += custo; S.venda += venda; S.com += com; S.volta += venda - com; S.lucro += lucro;
+      if (f.invId) { const pi = lucro * (pctInv.get(f.invId) ?? 0) / 100; S.inv += pi; S.mlz += lucro - pi; S.unInv += f.q;
+        const o = S.porInv.get(f.invId) || { nome: ((D.investidores || []).find(i => i.id === f.invId) || {}).nome || 'Investidor', unid: 0, lucro: 0, custo: 0 };
+        o.unid += f.q; o.lucro += pi; o.custo += custo; S.porInv.set(f.invId, o); }
+      else { S.mlz += lucro; S.unMlz += f.q; }
+    }
+  }
+  return S;
+}
 const nomeLoja = (id) => ((D.consignados || []).find(c => c.id === id) || {}).nome || 'loja consignada';
 function vConsig() {
   const lojas = (D.consignados || []), cs = lojas.map(l => ({ l, c: contaLoja(l) }));
@@ -712,6 +736,19 @@ function vConsig() {
         <div class="ctot c4"><div>Na loja<b class="num">${c.agora} un.</b></div><div>Vendido<b class="num">${brl(c.vendido)}</b></div><div>A pagar<b class="num" style="color:${c.pagar > 0.004 ? 'var(--gold-hi)' : 'var(--muted)'}">${brl(c.pagar)}</b></div><div>Esperando cliente<b class="num">${brl(c.espera)}</b></div></div>
         ${aberto ? `<div class="cbody">
           <div class="vacoes" style="margin:4px 0 12px"><button class="btn sm gold" data-movloja="${l.id}" data-sinal="1"><svg class="i"><use href="#i-plus"/></svg>Deixar produtos</button><button class="btn sm line" data-movloja="${l.id}" data-sinal="-1">Devolução</button>${c.pagar > 0.004 ? `<button class="btn sm line" data-pagarloja="${l.id}"><svg class="i"><use href="#i-check"/></svg>Paguei ${brl(c.pagar)} à loja</button>` : ''}<button class="btn sm line" data-editloja="${l.id}"><svg class="i"><use href="#i-edit"/></svg>Editar loja</button></div>
+          ${(() => { const S = simLoja(l, c); if (!S.unid) return ''; const inv = [...S.porInv.values()];
+            const row = (rot, sub, v, cor, forte) => `<div class="tr"><span class="gr"><span${forte ? ' style="font-weight:600"' : ''}>${rot}</span>${sub ? `<span class="mm">${sub}</span>` : ''}</span><b class="num"${cor ? ` style="color:${cor}"` : ''}>${brl(v)}</b></div>`;
+            return `<div class="isec"><div class="ihead"><h4>Simulação: se tudo que está na loja vender</h4></div>
+            <div class="tab">
+              ${row('Produtos na loja', S.unid + ' un. pelo preço do site', S.venda)}
+              ${row('Nosso gasto nesses produtos', S.unMlz && S.unInv ? `Custo · MLZ ${S.unMlz} un. · investidor ${S.unInv} un.` : S.unInv ? 'Custo · tudo de investidor' : 'Custo · tudo da MLZ', S.custo)}
+              ${row('Volta para nós', 'Venda − comissão da loja', S.volta, 'var(--gold-hi)', 1)}
+              ${row('Lucro da loja', 'Comissão de ' + (+l.comissao_pct).toLocaleString('pt-BR') + '%', S.com, '#e0a35a')}
+              ${row('Lucro da MLZ', S.unInv ? 'Produtos da MLZ + parte da MLZ nos do investidor' : '', S.mlz, 'var(--ok)', 1)}
+              ${inv.length ? inv.map(o => row('Lucro de ' + esc(o.nome), `${o.unid} un. dela · recebe de volta também o custo de ${brl(o.custo)}`, o.lucro, '#6aa8ff', 1)).join('') : row('Lucro do investidor', 'Nenhum produto de investidor na loja', 0, '#6aa8ff')}
+              ${row('Lucro total', 'Venda − custo − comissão', S.lucro)}
+            </div>
+            <div class="hint" style="margin-top:6px">Não conta taxa de cartão. De quem é cada unidade segue os lotes com saldo, do mais antigo para o mais novo.</div></div>`; })()}
           <div class="isec"><div class="ihead"><h4>Produtos na loja agora (${c.agora})</h4></div>
             ${c.prods.filter(x => x.agora > 0).length ? `<div class="tab">${c.prods.filter(x => x.agora > 0).sort((a, b) => prodNome(a.pid).localeCompare(prodNome(b.pid))).map(x => `<div class="tr"><img src="${esc(prodImg(x.pid))}" alt=""><span class="gr"><span>${esc(prodNome(x.pid))}</span><span class="mm">${x.agora} un. na loja</span></span><b class="num">${brl(x.preco)}</b></div>`).join('')}</div>` : '<div class="hint">Nenhum produto na loja agora.</div>'}</div>
           <div class="isec"><div class="ihead"><h4>Vendas da loja (${c.vendas.length})</h4></div>
